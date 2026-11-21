@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Token 费用",
+    "description": "按每轮对话的模型用量和浏览器中保存的单价，估算各模型的 token 花费。"
+  }
+}
