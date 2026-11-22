@@ -15,10 +15,13 @@
  * `input` excludes cache reads and cache writes, matching the token meter's
  * provider-reported buckets. A route the log never identified stays `['', '']`
  * and is priced by the Client's `*` default.
+ *
+ * Events below the Session's `inheritedEventCount` are fork-seeded history and
+ * are ignored, so a forked child's totals contain only its own billed attempts.
  */
 
 const KEY = 'tokenCost'
-const STATE_VERSION = 1
+const STATE_VERSION = 2
 const ZERO = [0, 0, 0, 0]
 const UNKNOWN_ROUTE = ['', '']
 const viewCache = new WeakMap()
@@ -110,6 +113,9 @@ function shift(target, routeId, buckets, sign) {
 function fold(state, event) {
   const data = event.data
   if (!data || typeof data !== 'object') return state
+  // Fork children replay the parent's completed-turn prefix in their own log;
+  // only events at or past the inherited cut belong to this Session.
+  if (Number.isSafeInteger(event.seq) && event.seq < state.floor) return state
   if (event.type === 'request/header') {
     const header = data.header
     const config = header && header.config
@@ -168,6 +174,7 @@ function fold(state, event) {
     turns,
     totals,
     slot: { turn, step, routeId, buckets },
+    floor: state.floor,
   }
 }
 
@@ -230,6 +237,9 @@ const stateSchema = {
       throw new TypeError('tokenCost: state.turns must map turns to route rows')
     }
     if (!isRowMap(value.totals)) throw new TypeError('tokenCost: state.totals must map routes to buckets')
+    if (value.floor !== undefined && (!Number.isSafeInteger(value.floor) || value.floor < 0)) {
+      throw new TypeError('tokenCost: state.floor must be a non-negative integer')
+    }
     const slot = value.slot
     if (slot !== null) {
       if (!slot || typeof slot !== 'object' || !Number.isSafeInteger(slot.turn) || !Number.isSafeInteger(slot.step)
@@ -269,7 +279,14 @@ export const tokenCostProjection = {
   key: KEY,
   stateVersion: STATE_VERSION,
   stateSchema,
-  init: () => ({ routes: [], route: UNKNOWN_ROUTE, turns: {}, totals: {}, slot: null }),
+  init: (header, inheritedEventCount) => ({
+    routes: [],
+    route: UNKNOWN_ROUTE,
+    turns: {},
+    totals: {},
+    slot: null,
+    floor: Number.isSafeInteger(inheritedEventCount) && inheritedEventCount >= 0 ? inheritedEventCount : 0,
+  }),
   apply: fold,
   wire: { viewSchema, view: viewOf, summary: false },
 }

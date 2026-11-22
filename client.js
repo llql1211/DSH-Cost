@@ -26,6 +26,8 @@ window.__ModuleLoader__.load({
       'pill.unpriced': 'Unpriced',
       'pill.summary': 'Session: {tokens}, {hit}, {amount}, {unit}. Click for details and price settings.',
       'pill.summaryTurn': 'This turn: {tokens}, {hit}, {amount}, {unit}. Click for details and price settings.',
+      'pill.subagents': 'Subagents {count} · {tokens} · {amount}',
+      'pill.subagentsA11y': 'Subagents: {value}',
       'popover.session': 'This session',
       'popover.turn': 'Turn {turn}',
       'popover.hint': 'Cache writes are billed at the input price',
@@ -39,6 +41,10 @@ window.__ModuleLoader__.load({
       'table.total': 'Total usage',
       'table.unpriced': 'Not priced: {models}',
       'table.allModels': 'all models',
+      'detail.subagents': 'Subagents ({count})',
+      'detail.turns': '{count} turns',
+      'detail.subtotal': 'Subagent subtotal',
+      'detail.grandTotal': 'Including subagents {amount}',
       'dialog.title': 'Model pricing',
       'dialog.hint':
         'Prices are per 1M tokens. Cached input means prompt tokens served from the cache; input means uncached prompt tokens (cache writes are charged at the input price); output means generated tokens. A model row left blank is not priced.',
@@ -79,6 +85,8 @@ window.__ModuleLoader__.load({
       'pill.unpriced': '未定价',
       'pill.summary': '本次会话：{tokens}，{hit}，{amount}，{unit}。点击查看详情与设置单价。',
       'pill.summaryTurn': '本轮：{tokens}，{hit}，{amount}，{unit}。点击查看详情与设置单价。',
+      'pill.subagents': '子代理 {count} · {tokens} · {amount}',
+      'pill.subagentsA11y': '子代理：{value}',
       'popover.session': '本次会话',
       'popover.turn': '第 {turn} 轮',
       'popover.hint': '缓存写入按输入价计费',
@@ -92,6 +100,10 @@ window.__ModuleLoader__.load({
       'table.total': '总消耗',
       'table.unpriced': '未定价：{models}',
       'table.allModels': '全部模型',
+      'detail.subagents': '子代理（{count}）',
+      'detail.turns': '{count} 轮',
+      'detail.subtotal': '子代理小计',
+      'detail.grandTotal': '含子代理合计 {amount}',
       'dialog.title': '模型单价设置',
       'dialog.hint':
         '单价按每 1M tokens 计。缓存输入指命中缓存的输入 token；输入指未命中缓存的输入 token（缓存写入按输入价计）；输出指生成的 token。留空的行表示未定价。',
@@ -156,6 +168,13 @@ window.__ModuleLoader__.load({
   line-height: calc(24px + var(--dsh-content-font-delta, 0px));
 }
 .dsh-token-cost svg { flex: none; }
+.dsh-token-cost-subagents { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.dsh-token-cost-subagents-divider { flex: none; width: 1px; height: 12px; margin: 0 1px; background: currentColor; opacity: .4; }
+.dsh-token-cost-subagents-label { color: inherit; }
+/* The subagent rollup is the first segment to collapse when space runs out. */
+@media (width <= 880px) {
+  .dsh-token-cost-subagents { display: none; }
+}
 @media (width <= 720px) {
   .dsh-token-cost-unit, .dsh-token-cost-dot-unit { display: none; }
 }
@@ -252,6 +271,46 @@ window.__ModuleLoader__.load({
 }
 .dsh-token-cost-card-settings:hover { filter: brightness(1.06); }
 .dsh-token-cost-card-settings:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+
+/* Subagent section inside the detail card */
+.dsh-token-cost-subagent-section { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--dsw-alias-border-l1); }
+.dsh-token-cost-subagent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--dsw-alias-label-secondary); font-weight: 600; }
+.dsh-token-cost-subagent-head-note { color: var(--dsw-alias-label-tertiary); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.dsh-token-cost-subagent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px 92px 12px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.dsh-token-cost-subagent-row:disabled { cursor: default; }
+.dsh-token-cost-subagent-row:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-token-cost-subagent-row:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.dsh-token-cost-subagent-name { min-width: 0; overflow: hidden; }
+.dsh-token-cost-subagent-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-token-cost-subagent-meta { display: block; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+.dsh-token-cost-subagent-num { text-align: right; white-space: nowrap; }
+.dsh-token-cost-subagent-chevron { color: var(--dsw-alias-label-tertiary); font-size: 10px; text-align: center; }
+.dsh-token-cost-subagent-models { margin: 0 0 4px 14px; padding-left: 8px; border-left: 1px solid var(--dsw-alias-border-l1); }
+.dsh-token-cost-subagent-subtotal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px 92px 12px;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: .5px solid var(--dsw-alias-border-l1);
+  font-weight: 600;
+}
+.dsh-token-cost-subagent-grand { margin-top: 6px; color: var(--dsw-alias-label-secondary); font-size: 11px; }
 
 /* Pricing page (modal dialog) */
 .dsh-token-cost-dialog {
@@ -936,6 +995,99 @@ window.__ModuleLoader__.load({
       return rows.length ? summarizeRows(rows, t, currency) : null;
     }
 
+    // ---------- subagent rollup ----------
+
+    /** Walk the subagent catalog tree; external tasks have no local Session. */
+    function collectSubagentEntries(catalog, projectionsBySession) {
+      const seen = new Set();
+      const queue = Array.isArray(catalog) ? [...catalog] : [];
+      const entries = [];
+      while (queue.length > 0) {
+        const entry = queue.shift();
+        if (!entry || typeof entry !== 'object' || entry.mode === 'external') continue;
+        if (typeof entry.id !== 'string' || seen.has(entry.id)) continue;
+        seen.add(entry.id);
+        entries.push(entry);
+        const state = projectionsBySession[entry.id];
+        const children = state && state.state === 'ready' && state.values
+          ? state.values.subagentCatalog
+          : undefined;
+        if (Array.isArray(children)) queue.push(...children);
+      }
+      return entries;
+    }
+
+    /** Distinct turn numbers in a Host projection, for the child row subtitle. */
+    function turnCountOf(projection) {
+      if (!projection || !Array.isArray(projection.turns)) return 0;
+      const turns = new Set();
+      for (const row of projection.turns) {
+        if (Array.isArray(row) && Number.isSafeInteger(row[0])) turns.add(row[0]);
+      }
+      return turns.size;
+    }
+
+    /**
+     * Sum the descendants' own `tokenCost` projections. A child whose full
+     * projections have not been read yet falls back to its summary `tokenUsage`
+     * for the token count only; it is never assigned a guessed amount.
+     */
+    function subagentRollup(entries, projectionsBySession, sessionsById, table, currency, catalogValue, t) {
+      let count = 0;
+      let tokens = 0;
+      let amount = 0;
+      let anyPriced = false;
+      let anyUnpriced = false;
+      const children = [];
+      for (const entry of entries) {
+        const state = projectionsBySession[entry.id];
+        const projection = state && state.state === 'ready' && state.values
+          ? state.values[PROJECTION_KEY]
+          : undefined;
+        const data = projection ? sessionData(projection, table, t, currency, catalogValue) : null;
+        let childTokens = 0;
+        let childAmount = null;
+        let childUnpriced = false;
+        if (data) {
+          childTokens = data.tokens;
+          childAmount = data.anyPriced ? data.amount : null;
+          childUnpriced = data.unpriced.length > 0;
+        } else {
+          const summary = sessionsById[entry.id];
+          const usage = summary && summary.projectionValues ? summary.projectionValues.tokenUsage : undefined;
+          const raw = normalizeBuckets(usage);
+          if (raw) {
+            childTokens =
+              raw.uncachedInputTokens + raw.cacheReadTokens + raw.cacheWriteTokens + raw.outputTokens;
+          }
+        }
+        if (childTokens <= 0) continue;
+        count += 1;
+        tokens += childTokens;
+        if (childAmount !== null) {
+          amount += childAmount;
+          anyPriced = true;
+        }
+        if (childUnpriced) anyUnpriced = true;
+        children.push({
+          id: entry.id,
+          label: entry.label || entry.name || entry.id,
+          turns: turnCountOf(projection),
+          tokens: childTokens,
+          amount: childAmount,
+          unpriced: childUnpriced,
+          data,
+        });
+      }
+      children.sort((left, right) => {
+        if (left.amount === null && right.amount !== null) return 1;
+        if (left.amount !== null && right.amount === null) return -1;
+        if (left.amount !== null && left.amount !== right.amount) return right.amount - left.amount;
+        return right.tokens - left.tokens;
+      });
+      return { count, tokens, amount, anyPriced, anyUnpriced, children };
+    }
+
     // ---------- detail card ----------
 
     /** Token cell: 3-decimal millions plus a share of this row's own total. */
@@ -975,7 +1127,121 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function DetailCard({ title, data, t, onSettings, style, cardRef }) {
+    /** Per-child rows inside the detail card; per-model rows stay collapsed. */
+    function SubagentSection({ subagent, session, t }) {
+      const [expanded, setExpanded] = React.useState(() => new Set());
+      const toggle = (id) =>
+        setExpanded((previous) => {
+          const next = new Set(previous);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          return next;
+        });
+      const subtotal = subagent.anyPriced
+        ? `${subagent.anyUnpriced ? '≈' : ''}${formatCurrencyAmount(subagent.amount, session.currency)}`
+        : t('pill.unpriced');
+      const grand =
+        subagent.anyPriced && session.anyPriced
+          ? t('detail.grandTotal', {
+              amount: `${
+                subagent.anyUnpriced || session.unpriced.length > 0 ? '≈' : ''
+              }${formatCurrencyAmount(session.amount + subagent.amount, session.currency)}`,
+            })
+          : null;
+      return h(
+        'div',
+        { className: 'dsh-token-cost-subagent-section' },
+        h(
+          'div',
+          { className: 'dsh-token-cost-subagent-head' },
+          h('span', null, t('detail.subagents', { count: subagent.count })),
+          h(
+            'span',
+            { className: 'dsh-token-cost-subagent-head-note' },
+            `${pillTokens(subagent.tokens)}M tok · ${subtotal}`,
+          ),
+        ),
+        ...subagent.children.map((child) => {
+          const canExpand = Boolean(child.data && child.data.rows.length > 0);
+          const isOpen = canExpand && expanded.has(child.id);
+          return h(
+            React.Fragment,
+            { key: child.id },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dsh-token-cost-subagent-row' + (isOpen ? ' is-open' : ''),
+                disabled: !canExpand,
+                'aria-expanded': canExpand ? isOpen : undefined,
+                onClick: () => {
+                  if (canExpand) toggle(child.id);
+                },
+              },
+              h(
+                'span',
+                { className: 'dsh-token-cost-subagent-name' },
+                h('span', { className: 'dsh-token-cost-subagent-title', title: child.label }, child.label),
+                child.turns > 0
+                  ? h(
+                      'span',
+                      { className: 'dsh-token-cost-subagent-meta' },
+                      t('detail.turns', { count: child.turns }),
+                    )
+                  : null,
+              ),
+              h('span', { className: 'dsh-token-cost-subagent-num' }, `${pillTokens(child.tokens)}M tok`),
+              h(
+                'span',
+                { className: 'dsh-token-cost-subagent-num' },
+                child.amount === null ? '—' : formatCurrencyAmount(child.amount, session.currency),
+              ),
+              h(
+                'span',
+                { className: 'dsh-token-cost-subagent-chevron', 'aria-hidden': true },
+                canExpand ? (isOpen ? '▾' : '▸') : '',
+              ),
+            ),
+            isOpen
+              ? h(
+                  'div',
+                  { className: 'dsh-token-cost-card-table dsh-token-cost-subagent-models' },
+                  ...child.data.rows.map((row) =>
+                    h(CardRow, {
+                      key: row.label,
+                      row,
+                      total: child.data.tokens,
+                      currency: child.data.currency,
+                      partial: child.data.unpriced.length > 0,
+                      anyPriced: child.data.anyPriced,
+                      t,
+                    }),
+                  ),
+                  h(CardRow, {
+                    row: child.data.totalRow,
+                    total: child.data.tokens,
+                    currency: child.data.currency,
+                    partial: child.data.unpriced.length > 0,
+                    anyPriced: child.data.anyPriced,
+                    t,
+                  }),
+                )
+              : null,
+          );
+        }),
+        h(
+          'div',
+          { className: 'dsh-token-cost-subagent-subtotal' },
+          h('span', null, t('detail.subtotal')),
+          h('span', { className: 'dsh-token-cost-subagent-num' }, `${pillTokens(subagent.tokens)}M tok`),
+          h('span', { className: 'dsh-token-cost-subagent-num' }, subtotal),
+          h('span', null),
+        ),
+        grand ? h('div', { className: 'dsh-token-cost-subagent-grand' }, grand) : null,
+      );
+    }
+
+    function DetailCard({ title, data, subagent, t, onSettings, style, cardRef }) {
       return h(
         'div',
         {
@@ -1022,6 +1288,9 @@ window.__ModuleLoader__.load({
               t,
             }),
           ),
+          subagent && subagent.children.length > 0
+            ? h(SubagentSection, { subagent, session: data, t })
+            : null,
         ),
         h(
           'div',
@@ -1464,7 +1733,7 @@ window.__ModuleLoader__.load({
 
     // ---------- combined pill ----------
 
-    function CostPill({ projection, scope, usage, route, variant, t, locale }) {
+    function CostPill({ projection, scope, usage, route, variant, t, locale, subagent }) {
       const currentStore = useStore();
       const catalogValue = useCatalog();
       useLocaleRevision(locale);
@@ -1564,12 +1833,24 @@ window.__ModuleLoader__.load({
           : null;
       const tokensText = `${pillTokens(data.tokens)}M tok`;
       const hitText = hit === null ? null : t('pill.hit', { percent: hit });
-      const summary = t(variant === 'turn' ? 'pill.summaryTurn' : 'pill.summary', {
+      const subagentText = subagent && subagent.tokens > 0
+        ? t('pill.subagents', {
+            count: subagent.count,
+            tokens: `${pillTokens(subagent.tokens)}M tok`,
+            amount: subagent.anyPriced
+              ? `${subagent.anyUnpriced ? '≈' : ''}${formatCurrencyAmount(subagent.amount, data.currency)}`
+              : t('pill.unpriced'),
+          })
+        : null;
+      const baseSummary = t(variant === 'turn' ? 'pill.summaryTurn' : 'pill.summary', {
         tokens: tokensText,
         hit: hitText || '—',
         amount: moneyText,
         unit: unitText || '—',
       });
+      const summary = subagentText
+        ? `${baseSummary} ${t('pill.subagentsA11y', { value: subagentText })}`
+        : baseSummary;
       const title = variant === 'turn' ? t('popover.turn', { turn: scopeTurn }) : t('popover.session');
       const card =
         createPortal && pos
@@ -1577,6 +1858,7 @@ window.__ModuleLoader__.load({
               h(DetailCard, {
                 title,
                 data,
+                subagent,
                 t,
                 cardRef,
                 style: {
@@ -1594,6 +1876,7 @@ window.__ModuleLoader__.load({
             ? h(DetailCard, {
                 title,
                 data,
+                subagent,
                 t,
                 cardRef,
                 style: {},
@@ -1637,6 +1920,14 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'dsh-token-cost-label dsh-token-cost-unit' }, unitText),
                 )
               : null,
+            subagentText
+              ? h(
+                  'span',
+                  { className: 'dsh-token-cost-subagents' },
+                  h('span', { className: 'dsh-token-cost-subagents-divider', 'aria-hidden': true }),
+                  h('span', { className: 'dsh-token-cost-subagents-label' }, subagentText),
+                )
+              : null,
           ),
         ),
         open && card,
@@ -1654,9 +1945,55 @@ window.__ModuleLoader__.load({
 
     // ---------- slots ----------
 
-    function DockCost({ useProjection, t, locale }) {
+    function DockCost({ useProjection, useSessions, sessionId, refreshSubagent, t, locale }) {
       const projection = useProjection(PROJECTION_KEY);
       const usage = useProjection('tokenUsage');
+      const catalog = useProjection('subagentCatalog');
+      const sessionsById = useSessions((state) => state.byId);
+      const projectionsBySession = useSessions((state) => state.projectionsBySession);
+      const currentStore = useStore();
+      const catalogValue = useCatalog();
+      const [refreshTick, setRefreshTick] = React.useState(0);
+      const attempted = React.useRef(new Set());
+
+      React.useEffect(() => {
+        attempted.current.clear();
+      }, [sessionId]);
+
+      const entries = React.useMemo(
+        () => collectSubagentEntries(catalog, projectionsBySession),
+        [catalog, projectionsBySession],
+      );
+
+      // Read each descendant's full projections once. Reading can reveal the
+      // next catalog level, so the tick replays the walk until it settles.
+      React.useEffect(() => {
+        for (const entry of entries) {
+          if (attempted.current.has(entry.id)) continue;
+          attempted.current.add(entry.id);
+          void Promise.resolve()
+            .then(() => refreshSubagent(entry.id))
+            .then(() => setRefreshTick((value) => value + 1))
+            .catch(() => {
+              attempted.current.delete(entry.id);
+            });
+        }
+      }, [entries, refreshSubagent, refreshTick]);
+
+      const subagent = React.useMemo(
+        () =>
+          subagentRollup(
+            entries,
+            projectionsBySession,
+            sessionsById,
+            priceTableOf(currentStore),
+            currentStore.currency,
+            catalogValue,
+            t,
+          ),
+        [entries, projectionsBySession, sessionsById, currentStore, catalogValue, t, refreshTick],
+      );
+
       return h(CostPill, {
         projection,
         scope: { kind: 'session' },
@@ -1664,6 +2001,7 @@ window.__ModuleLoader__.load({
         variant: 'dock',
         t,
         locale,
+        subagent,
       });
     }
 
@@ -1760,6 +2098,10 @@ window.__ModuleLoader__.load({
       installStyle(ctx);
       installCatalog(ctx);
       const { locale, t } = createTranslator(ctx);
+      const sessions = ctx.get('sessions');
+      const refreshSubagent = sessions && typeof sessions.refreshProjections === 'function'
+        ? (id) => Promise.resolve(sessions.refreshProjections(id))
+        : () => Promise.resolve();
 
       ctx.slots.inject('conversation.composer.dock', () =>
         ctx.slots.register(
@@ -1769,7 +2111,7 @@ window.__ModuleLoader__.load({
             order: 1,
             label: () => t('dialog.title'),
           },
-          (props) => h(DockCost, { ...props, t, locale }),
+          (props) => h(DockCost, { ...props, t, locale, refreshSubagent }),
         ),
       );
 
@@ -1786,7 +2128,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'remote', 'remote.session'],
+      inject: ['slots', 'remote', 'remote.session', 'sessions'],
       apply,
     };
   },
