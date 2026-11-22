@@ -15,8 +15,9 @@ window.__ModuleLoader__.load({
     const DEFAULT_CURRENCY = '￥';
     const LOCALE_NS = 'tokenCost';
     const PROJECTION_KEY = 'tokenCost';
-    const PILL_TOKEN_DECIMALS = 1;
-    const TABLE_TOKEN_DECIMALS = 3;
+    const K_TOKEN_DECIMALS = 1;
+    const PILL_M_TOKEN_DECIMALS = 1;
+    const TABLE_M_TOKEN_DECIMALS = 3;
 
     const EN = {
       cost: '{amount}',
@@ -783,12 +784,17 @@ window.__ModuleLoader__.load({
       return `${currency}${number.toFixed(3)}`;
     }
 
-    function formatMillions(value) {
-      return (nonNegative(value) / 1e6).toFixed(TABLE_TOKEN_DECIMALS);
-    }
-
-    function pillTokens(value) {
-      return (nonNegative(value) / 1e6).toFixed(PILL_TOKEN_DECIMALS);
+    /**
+     * Adaptive token count: M for millions, K for thousands, plain integer
+     * below 1K. K always keeps one decimal; M keeps `millionDecimals` (1 in
+     * the pill, 3 in the detail table), so small values never collapse to
+     * "0.0M" / "0.000M".
+     */
+    function compactTokens(value, millionDecimals = PILL_M_TOKEN_DECIMALS) {
+      const count = nonNegative(value);
+      if (count >= 1e6) return `${(count / 1e6).toFixed(millionDecimals)}M`;
+      if (count >= 1e3) return `${(count / 1e3).toFixed(K_TOKEN_DECIMALS)}K`;
+      return String(count);
     }
 
     /** Whole-percent cache hit; never rounds a partial hit up to 100. */
@@ -1090,7 +1096,7 @@ window.__ModuleLoader__.load({
 
     // ---------- detail card ----------
 
-    /** Token cell: 3-decimal millions plus a share of this row's own total. */
+    /** Token cell: compact count plus a share of this row's own total. */
     function TokenShare({ value, total }) {
       const percent = total > 0 ? (value / total) * 100 : 0;
       const text = percent.toFixed(2);
@@ -1098,7 +1104,7 @@ window.__ModuleLoader__.load({
       return h(
         'span',
         { className: 'dsh-token-cost-share' },
-        `${formatMillions(value)}M（`,
+        `${compactTokens(value, TABLE_M_TOKEN_DECIMALS)}（`,
         h('span', { className: 'dsh-token-cost-share-int' }, text.slice(0, dot)),
         `${text.slice(dot)}%）`,
       );
@@ -1158,7 +1164,7 @@ window.__ModuleLoader__.load({
           h(
             'span',
             { className: 'dsh-token-cost-subagent-head-note' },
-            `${pillTokens(subagent.tokens)}M tok · ${subtotal}`,
+            `${compactTokens(subagent.tokens)} tok · ${subtotal}`,
           ),
         ),
         ...subagent.children.map((child) => {
@@ -1190,7 +1196,7 @@ window.__ModuleLoader__.load({
                     )
                   : null,
               ),
-              h('span', { className: 'dsh-token-cost-subagent-num' }, `${pillTokens(child.tokens)}M tok`),
+              h('span', { className: 'dsh-token-cost-subagent-num' }, `${compactTokens(child.tokens)} tok`),
               h(
                 'span',
                 { className: 'dsh-token-cost-subagent-num' },
@@ -1233,7 +1239,7 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'dsh-token-cost-subagent-subtotal' },
           h('span', null, t('detail.subtotal')),
-          h('span', { className: 'dsh-token-cost-subagent-num' }, `${pillTokens(subagent.tokens)}M tok`),
+          h('span', { className: 'dsh-token-cost-subagent-num' }, `${compactTokens(subagent.tokens)} tok`),
           h('span', { className: 'dsh-token-cost-subagent-num' }, subtotal),
           h('span', null),
         ),
@@ -1542,7 +1548,7 @@ window.__ModuleLoader__.load({
         const buckets = usage.get(row.key);
         const cost = buckets && price ? costOfBuckets(buckets, price) : null;
         const usageText = buckets
-          ? `${formatMillions(totalTokens(buckets))}M · ${cost === null ? '—' : formatCurrencyAmount(cost, currency)}`
+          ? `${compactTokens(totalTokens(buckets), TABLE_M_TOKEN_DECIMALS)} · ${cost === null ? '—' : formatCurrencyAmount(cost, currency)}`
           : '—';
         const isDefault = row.key === '*';
         return h(
@@ -1696,7 +1702,7 @@ window.__ModuleLoader__.load({
               ? h(
                   'div',
                   { className: 'dsh-token-cost-preview-meta' },
-                  `${pillTokens(preview.tokens)}M ${t('dialog.tokens')} · ${
+                  `${compactTokens(preview.tokens)} ${t('dialog.tokens')} · ${
                     preview.totalRow.unit === null
                       ? '—'
                       : `${formatCurrencyAmount(preview.totalRow.unit, currency)}/M`
@@ -1831,12 +1837,12 @@ window.__ModuleLoader__.load({
         data.anyPriced && data.totalRow.unit !== null
           ? `${formatCurrencyAmount(data.totalRow.unit, data.currency)}/M`
           : null;
-      const tokensText = `${pillTokens(data.tokens)}M tok`;
+      const tokensText = `${compactTokens(data.tokens)} tok`;
       const hitText = hit === null ? null : t('pill.hit', { percent: hit });
       const subagentText = subagent && subagent.tokens > 0
         ? t('pill.subagents', {
             count: subagent.count,
-            tokens: `${pillTokens(subagent.tokens)}M tok`,
+            tokens: `${compactTokens(subagent.tokens)} tok`,
             amount: subagent.anyPriced
               ? `${subagent.anyUnpriced ? '≈' : ''}${formatCurrencyAmount(subagent.amount, data.currency)}`
               : t('pill.unpriced'),
