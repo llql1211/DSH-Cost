@@ -31,7 +31,7 @@ window.__ModuleLoader__.load({
       'pill.subagentsA11y': 'Subagents: {value}',
       'popover.session': 'This session',
       'popover.turn': 'Turn {turn}',
-      'popover.hint': 'Cache writes are billed at the input price',
+      'popover.hint': 'Cache writes are folded into Input and billed at the input price',
       'popover.settings': 'Set prices',
       'table.model': 'Model',
       'table.cacheInput': 'Cached input',
@@ -90,7 +90,7 @@ window.__ModuleLoader__.load({
       'pill.subagentsA11y': '子代理：{value}',
       'popover.session': '本次会话',
       'popover.turn': '第 {turn} 轮',
-      'popover.hint': '缓存写入按输入价计费',
+      'popover.hint': '缓存写入并入输入列，按输入价计费',
       'popover.settings': '设置单价',
       'table.model': '模型',
       'table.cacheInput': '缓存输入',
@@ -275,8 +275,7 @@ window.__ModuleLoader__.load({
 
 /* Subagent section inside the detail card */
 .dsh-token-cost-subagent-section { margin-top: 10px; padding-top: 8px; border-top: .5px solid var(--dsw-alias-border-l1); }
-.dsh-token-cost-subagent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--dsw-alias-label-secondary); font-weight: 600; }
-.dsh-token-cost-subagent-head-note { color: var(--dsw-alias-label-tertiary); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.dsh-token-cost-subagent-head { display: flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); font-weight: 600; }
 .dsh-token-cost-subagent-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 88px 92px 12px;
@@ -888,6 +887,7 @@ window.__ModuleLoader__.load({
           cacheRead: agg.cacheRead,
           input: agg.input + agg.cacheWrite, // cache writes bill at the input price
           output: agg.output,
+          cacheWrite: agg.cacheWrite, // reported separately so the hint is shown only when relevant
         };
         const total = buckets.cacheRead + buckets.input + buckets.output;
         if (total === 0) continue;
@@ -923,6 +923,7 @@ window.__ModuleLoader__.load({
         cacheRead: raw.cacheReadTokens,
         input: raw.uncachedInputTokens + raw.cacheWriteTokens,
         output: raw.outputTokens,
+        cacheWrite: raw.cacheWriteTokens,
       };
       const total = buckets.cacheRead + buckets.input + buckets.output;
       if (total === 0) return [];
@@ -949,7 +950,7 @@ window.__ModuleLoader__.load({
         if (a !== null && b !== null && a !== b) return b - a;
         return right.total - left.total;
       });
-      const buckets = { cacheRead: 0, input: 0, output: 0 };
+      const buckets = { cacheRead: 0, input: 0, output: 0, cacheWrite: 0 };
       let tokens = 0;
       let amount = 0;
       let pricedCount = 0;
@@ -958,6 +959,7 @@ window.__ModuleLoader__.load({
         buckets.cacheRead += row.buckets.cacheRead;
         buckets.input += row.buckets.input;
         buckets.output += row.buckets.output;
+        buckets.cacheWrite += row.buckets.cacheWrite || 0;
         tokens += row.total;
         if (row.cost === null) unpriced.push(row.label);
         else {
@@ -1161,11 +1163,6 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'dsh-token-cost-subagent-head' },
           h('span', null, t('detail.subagents', { count: subagent.count })),
-          h(
-            'span',
-            { className: 'dsh-token-cost-subagent-head-note' },
-            `${compactTokens(subagent.tokens)} tok · ${subtotal}`,
-          ),
         ),
         ...subagent.children.map((child) => {
           const canExpand = Boolean(child.data && child.data.rows.length > 0);
@@ -1306,7 +1303,9 @@ window.__ModuleLoader__.load({
             { className: 'dsh-token-cost-card-note' },
             data.unpriced.length > 0
               ? t('table.unpriced', { models: data.unpriced.join(', ') })
-              : t('popover.hint'),
+              : data.totalRow.buckets.cacheWrite > 0
+                ? t('popover.hint')
+                : null,
           ),
           h(
             'button',
