@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY' > release-notes.md
+          import os
+          import re
+
+          version = os.environ['TAG'].lstrip('v')
+          with open('CHANGELOG.md', encoding='utf-8') as fh:
+              text = fh.read()
+          pattern = r'^## \[' + re.escape(version) + r'\][^\n]*\n(.*?)(?=^## |\Z)'
+          match = re.search(pattern, text, re.MULTILINE | re.DOTALL)
+          notes = match.group(1).strip() if match else ''
+          print(notes or 'Release %s' % version)
+          PY
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: release-notes.md
+          generate_release_notes: false
