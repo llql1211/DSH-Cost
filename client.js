@@ -562,6 +562,89 @@ window.__ModuleLoader__.load({
       return React.useSyncExternalStore(subscribeCatalog, getCatalog, getCatalog);
     }
 
+    // ---------- forced child projection reads ----------
+    // SessionManager.refreshProjections short-circuits once a Session's load is
+    // marked `ready`, even if that read happened before the child's tokenCost
+    // rows existed. A parent-only view therefore asks the Host directly so a
+    // finished child's per-model usage does not require opening its UI.
+    let childProjections = Object.create(null);
+    const childProjectionListeners = new Set();
+    const CHILD_READ_THROTTLE_MS = 1000;
+    const CHILD_EMPTY_RETRY_MS = 2000;
+    const CHILD_MAX_EMPTY_RETRIES = 5; // covers a child finishing shortly after a read
+    const CHILD_MAX_ERROR_RETRIES = 2; // initial read plus two retries
+
+    function getChildProjections() {
+      return childProjections;
+    }
+
+    function subscribeChildProjections(listener) {
+      childProjectionListeners.add(listener);
+      return () => childProjectionListeners.delete(listener);
+    }
+
+    function useChildProjections() {
+      return React.useSyncExternalStore(subscribeChildProjections, getChildProjections, getChildProjections);
+    }
+
+    function projectionHasRows(projection) {
+      return Boolean(projection && Array.isArray(projection.totals) && projection.totals.length > 0);
+    }
+
+    function setChildProjection(id, projection) {
+      if (!projectionHasRows(projection)) return false;
+      if (childProjections[id] === projection) return true;
+      childProjections = { ...childProjections, [id]: projection };
+      for (const listener of [...childProjectionListeners]) {
+        try {
+          listener();
+        } catch {
+          /* one subscriber must not break the others */
+        }
+      }
+      return true;
+    }
+
+    function clearChildProjections() {
+      if (Object.keys(childProjections).length === 0) return;
+      childProjections = Object.create(null);
+      for (const listener of [...childProjectionListeners]) {
+        try {
+          listener();
+        } catch {
+          /* one subscriber must not break the others */
+        }
+      }
+    }
+
+    /**
+     * Direct Host read; returns the projection for the caller to cache after
+     * checking that its parent view is still current. This intentionally uses
+     * the generated `remote.session.projections` RPC (the same internal
+     * namespace DSH's SessionManager calls) to bypass its `ready`
+     * short-circuit. If DSH changes that envelope, reads fail as 'error' and
+     * the token-only fallback still applies — no guessed amounts.
+     */
+    async function readChildProjection(remoteSession, id) {
+      if (!remoteSession || typeof remoteSession.projections !== 'function') return { status: 'error' };
+      let result;
+      try {
+        result = await remoteSession.projections({ sessionId: id });
+      } catch {
+        return { status: 'error' };
+      }
+      if (!result || !result.ok || !result.value) return { status: 'error' };
+      const envelope = result.value;
+      if (envelope.kind && envelope.kind !== 'sequenced' && envelope.kind !== 'migration-required') {
+        return { status: 'error' };
+      }
+      const values = envelope.values;
+      const projection = values && values[PROJECTION_KEY];
+      return projectionHasRows(projection)
+        ? { status: 'ok', projection }
+        : { status: 'empty' };
+    }
+
     function useLocaleRevision(locale) {
       const [, bump] = React.useReducer((value) => value + 1, 0);
       React.useEffect(() => {
@@ -1040,7 +1123,7 @@ window.__ModuleLoader__.load({
      * projections have not been read yet falls back to its summary `tokenUsage`
      * for the token count only; it is never assigned a guessed amount.
      */
-    function subagentRollup(entries, projectionsBySession, sessionsById, table, currency, catalogValue, t) {
+    function subagentRollup(entries, projectionsBySession, sessionsById, table, currency, catalogValue, t, childProjections) {
       let count = 0;
       let tokens = 0;
       let amount = 0;
@@ -1049,10 +1132,18 @@ window.__ModuleLoader__.load({
       const children = [];
       for (const entry of entries) {
         const state = projectionsBySession[entry.id];
-        const projection = state && state.state === 'ready' && state.values
+        const shared = state && state.state === 'ready' && state.values
           ? state.values[PROJECTION_KEY]
           : undefined;
-        const data = projection ? sessionData(projection, table, t, currency, catalogValue) : null;
+        const direct = childProjections ? childProjections[entry.id] : undefined;
+        let projection = shared;
+        let data = projection ? sessionData(projection, table, t, currency, catalogValue) : null;
+        // Shared values arrive through live frames; a forced direct read is the
+        // fallback when the manager marked the Session ready without tokenCost.
+        if (!data && direct) {
+          projection = direct;
+          data = sessionData(direct, table, t, currency, catalogValue);
+        }
         let childTokens = 0;
         let childAmount = null;
         let childUnpriced = false;
@@ -1950,7 +2041,7 @@ window.__ModuleLoader__.load({
 
     // ---------- slots ----------
 
-    function DockCost({ useProjection, useSessions, sessionId, refreshSubagent, t, locale }) {
+    function DockCost({ useProjection, useSessions, sessionId, refreshSubagent, remoteSession, t, locale }) {
       const projection = useProjection(PROJECTION_KEY);
       const usage = useProjection('tokenUsage');
       const catalog = useProjection('subagentCatalog');
@@ -1958,11 +2049,17 @@ window.__ModuleLoader__.load({
       const projectionsBySession = useSessions((state) => state.projectionsBySession);
       const currentStore = useStore();
       const catalogValue = useCatalog();
+      const childProjections = useChildProjections();
       const [refreshTick, setRefreshTick] = React.useState(0);
-      const attempted = React.useRef(new Set());
+      const readState = React.useRef(new Map());
+      const inflight = React.useRef(new Set());
+      const generation = React.useRef(0);
 
       React.useEffect(() => {
-        attempted.current.clear();
+        generation.current += 1;
+        readState.current.clear();
+        inflight.current.clear();
+        clearChildProjections();
       }, [sessionId]);
 
       const entries = React.useMemo(
@@ -1970,20 +2067,75 @@ window.__ModuleLoader__.load({
         [catalog, projectionsBySession],
       );
 
-      // Read each descendant's full projections once. Reading can reveal the
-      // next catalog level, so the tick replays the walk until it settles.
+      // The shared read seeds each child's catalog (and can reveal the next
+      // level). When it comes back `ready` without tokenCost rows, force a
+      // direct Host read — SessionManager would otherwise short-circuit every
+      // later refresh and leave the rollup stuck on token-only fallback.
+      // An empty read must NOT consume the retry budget: a child that starts
+      // billing later still needs a read after it finishes.
       React.useEffect(() => {
         for (const entry of entries) {
-          if (attempted.current.has(entry.id)) continue;
-          attempted.current.add(entry.id);
+          if (inflight.current.has(entry.id)) continue;
+          const state = projectionsBySession[entry.id];
+          const shared = state && state.state === 'ready' && state.values
+            ? state.values[PROJECTION_KEY]
+            : undefined;
+          if (projectionHasRows(shared) || projectionHasRows(childProjections[entry.id])) {
+            readState.current.set(entry.id, { done: true });
+            continue;
+          }
+          const existing = readState.current.get(entry.id);
+          // A previously complete child can lose its rows on reconnect; allow
+          // one fresh read instead of staying stamped `done` forever.
+          const rec = existing && !existing.done ? existing : {
+            errors: 0, emptyRetries: 0, lastAt: 0, force: Boolean(existing),
+          };
+          if (!rec.force && Date.now() - rec.lastAt < CHILD_READ_THROTTLE_MS) continue;
+          rec.force = false;
+          rec.lastAt = Date.now();
+          readState.current.set(entry.id, rec);
+          const gen = generation.current;
+          inflight.current.add(entry.id);
           void Promise.resolve()
-            .then(() => refreshSubagent(entry.id))
-            .then(() => setRefreshTick((value) => value + 1))
+            .then(() => {
+              // Catalog discovery does not depend on the forced read succeeding.
+              void Promise.resolve().then(() => refreshSubagent(entry.id)).catch(() => {});
+              return readChildProjection(remoteSession, entry.id);
+            })
+            .then((result) => {
+              if (gen !== generation.current) return;
+              if (result.status === 'ok') {
+                setChildProjection(entry.id, result.projection);
+                return;
+              }
+              if (result.status === 'error') {
+                if (rec.errors < CHILD_MAX_ERROR_RETRIES) {
+                  rec.errors += 1;
+                  rec.force = true;
+                  setRefreshTick((value) => value + 1);
+                }
+                return;
+              }
+              if (rec.emptyRetries < CHILD_MAX_EMPTY_RETRIES) {
+                rec.emptyRetries += 1;
+                setTimeout(() => {
+                  if (gen === generation.current) setRefreshTick((value) => value + 1);
+                }, CHILD_EMPTY_RETRY_MS);
+              }
+            })
             .catch(() => {
-              attempted.current.delete(entry.id);
+              if (gen !== generation.current) return;
+              if (rec.errors < CHILD_MAX_ERROR_RETRIES) {
+                rec.errors += 1;
+                rec.force = true;
+                setRefreshTick((value) => value + 1);
+              }
+            })
+            .finally(() => {
+              if (gen === generation.current) inflight.current.delete(entry.id);
             });
         }
-      }, [entries, refreshSubagent, refreshTick]);
+      }, [entries, refreshSubagent, refreshTick, projectionsBySession, childProjections, remoteSession]);
 
       const subagent = React.useMemo(
         () =>
@@ -1995,8 +2147,9 @@ window.__ModuleLoader__.load({
             currentStore.currency,
             catalogValue,
             t,
+            childProjections,
           ),
-        [entries, projectionsBySession, sessionsById, currentStore, catalogValue, t, refreshTick],
+        [entries, projectionsBySession, sessionsById, currentStore, catalogValue, t, childProjections, refreshTick],
       );
 
       return h(CostPill, {
@@ -2104,6 +2257,8 @@ window.__ModuleLoader__.load({
       installCatalog(ctx);
       const { locale, t } = createTranslator(ctx);
       const sessions = ctx.get('sessions');
+      const remote = ctx.get('remote');
+      const remoteSession = remote && remote.session;
       const refreshSubagent = sessions && typeof sessions.refreshProjections === 'function'
         ? (id) => Promise.resolve(sessions.refreshProjections(id))
         : () => Promise.resolve();
@@ -2116,7 +2271,7 @@ window.__ModuleLoader__.load({
             order: 1,
             label: () => t('dialog.title'),
           },
-          (props) => h(DockCost, { ...props, t, locale, refreshSubagent }),
+          (props) => h(DockCost, { ...props, t, locale, refreshSubagent, remoteSession }),
         ),
       );
 
