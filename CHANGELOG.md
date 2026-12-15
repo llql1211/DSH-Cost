@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [未发布]
 
+## [0.2.0] - 2026-12-15
+
 ### Added
 
 - 支持规则计价：模型行内价格作为默认兜底价，右侧 `+` 在行下添加规则；规则从上到下首个命中生效，都不命中时回落到行内默认价，底部 `默认(*)` 作用于没有价格行的模型。
@@ -17,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ### Changed
 
+- 明细卡片中展开的分项（自动审查按模型明细、子代理模型明细）文字降为更弱的三级色，与加粗的汇总行拉开层级。
 - Host 投影记录每次计费尝试的计费时刻（取该次请求的 `step/start` 时间，重试时取重试事件时间），Wire 记录增加计费时刻列与自动审查用量表，`STATE_VERSION` 升为 5；本地价格键迁移到 `dsh-token-cost.prices.v3`，已保存单价自动保留。早期草稿中的全局规则会迁移到各模型，旧「默认时段」价格迁移为行内默认价。
 - 自动审查通过实验性 Session plugin record 采集，只统计更新并重启 DSH 后的新调用；历史调用没有用量日志，无法补算。
 - 时区固定为 Asia/Shanghai，旧规则中其他时区设置统一按北京时间解释；升级后需重启 DSH 以重新折叠日志，未带计费时刻的旧记录按行内默认价计价。
@@ -39,3 +42,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 ### Fixed
 
 - 子代理金额在只停留在父页面时显示「未定价」：父页面强制读取子会话费用投影，绕开 DSH 的 `ready` 短路。
+
+[未发布]: <https://github.com/llql1211/DSH-Cost/compare/v0.2.0...HEAD>
+[0.2.0]: <https://github.com/llql1211/DSH-Cost/compare/v0.1.0...v0.2.0>
