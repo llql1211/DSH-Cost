@@ -349,6 +349,7 @@ window.__ModuleLoader__.load({
   outline-offset: 1px;
 }
 .dsh-token-cost-card-row-review .dsh-token-cost-card-model { font-weight: 600; }
+.dsh-token-cost-card-row-review-child { color: var(--dsw-alias-label-tertiary); }
 .dsh-token-cost-review-chevron { color: var(--dsw-alias-label-tertiary); font-size: 10px; text-align: center; }
 .dsh-token-cost-card-row-review-child .dsh-token-cost-card-model { padding-left: 14px; }
 .dsh-token-cost-share { display: block; text-align: right; white-space: nowrap; }
@@ -412,6 +413,7 @@ window.__ModuleLoader__.load({
 .dsh-token-cost-subagent-num { text-align: right; white-space: nowrap; }
 .dsh-token-cost-subagent-chevron { color: var(--dsw-alias-label-tertiary); font-size: 10px; text-align: center; }
 .dsh-token-cost-subagent-models { margin: 0 0 4px 14px; padding-left: 8px; border-left: 1px solid var(--dsw-alias-border-l1); }
+.dsh-token-cost-subagent-models .dsh-token-cost-card-row { color: var(--dsw-alias-label-tertiary); }
 .dsh-token-cost-subagent-subtotal {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 88px 92px 12px;
