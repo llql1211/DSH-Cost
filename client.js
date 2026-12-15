@@ -10,8 +10,8 @@ window.__ModuleLoader__.load({
       /* without react-dom the detail card renders inline instead of in a portal */
     }
 
-    const STORAGE_KEY = 'dsh-token-cost.prices.v2';
-    const LEGACY_STORAGE_KEY = 'dsh-token-cost.prices.v1';
+    const STORAGE_KEY = 'dsh-token-cost.prices.v3';
+    const LEGACY_STORAGE_KEYS = ['dsh-token-cost.prices.v2', 'dsh-token-cost.prices.v1'];
     const DEFAULT_CURRENCY = '￥';
     const LOCALE_NS = 'tokenCost';
     const PROJECTION_KEY = 'tokenCost';
@@ -48,7 +48,7 @@ window.__ModuleLoader__.load({
       'detail.grandTotal': 'Including subagents {amount}',
       'dialog.title': 'Model pricing',
       'dialog.hint':
-        'Prices are per 1M tokens. Cached input means prompt tokens served from the cache; input means uncached prompt tokens (cache writes are charged at the input price); output means generated tokens. A model row left blank is not priced.',
+        'Prices are per 1M tokens. Cached input means prompt tokens served from the cache; input means uncached prompt tokens (cache writes are charged at the input price); output means generated tokens. A model with no saved row at all is not priced.',
       'dialog.models': 'Models used in this session',
       'dialog.model': 'Model',
       'dialog.cachedInput': 'Cached',
@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
       'dialog.output': 'Output',
       'dialog.usage': 'Usage / cost',
       'dialog.default': 'Default (*)',
-      'dialog.defaultHint': 'The default prices every model without its own row.',
+      'dialog.defaultHint': 'The default (*) prices models without their own row. A model row is the fallback for its own rules.',
       'dialog.add': 'Add model',
       'dialog.addPlaceholder': 'provider/model or model id',
       'dialog.addAction': 'Add',
@@ -76,6 +76,50 @@ window.__ModuleLoader__.load({
       'dialog.invalidKey': 'Enter a model key.',
       'dialog.duplicate': 'That model key already has a row.',
       'dialog.invalidPrice': 'Prices must be zero or greater.',
+      'dialog.rules': 'Rules',
+      'dialog.addRule': 'Add rule',
+      'dialog.ruleName': 'Mode name',
+      'dialog.rulePresetPeak': 'Peak',
+      'dialog.rulePresetOffPeak': 'Off-peak',
+      'dialog.applyDeepseek': 'Apply DeepSeek peak template',
+      'dialog.ruleWeekly': 'Repeat weekly',
+      'dialog.ruleDays': 'Weekdays',
+      'dialog.ruleWindows': 'Hours (HH:MM-HH:MM, comma separated; empty means all day)',
+      'dialog.ruleSkipHolidays': 'Skip holidays (try next rule)',
+      'dialog.ruleEnabled': 'Enabled',
+      'dialog.rulePriority': 'Priority {index}',
+      'dialog.rulePrices': 'Rule prices (blank inherits row default)',
+      'dialog.ruleShadowed': 'Fully covered by a rule above; never matches',
+      'dialog.dragRule': 'Drag to reorder',
+      'dialog.editRule': 'Edit rule conditions',
+      'dialog.edit': 'Edit',
+      'dialog.editRuleTitle': 'Edit rule · {model}',
+      'dialog.confirm': 'OK',
+      'dialog.dayNames': 'Sun Mon Tue Wed Thu Fri Sat',
+      'dialog.ruleDaysAll': 'Every day',
+      'dialog.ruleDaysRange': '{from}–{to}',
+      'dialog.ruleDaysSeparator': ', ',
+      'dialog.ruleAllDay': 'all day',
+      'dialog.ruleSkipHolidaysShort': 'skip holidays',
+      'dialog.ruleDisabled': 'disabled',
+      'dialog.holidaysToggle': 'Holidays ({count})',
+      'dialog.holidays': 'Holidays (YYYY-MM-DD or YYYY-MM-DD~YYYY-MM-DD, one per line)',
+      'dialog.currentRule': 'Now matches: {rule}',
+      'dialog.defaultPrice': 'Row default',
+      'dialog.ruleNote':
+        'Rules are checked top to bottom and the first match wins. Skipping a holiday only skips that rule and matching continues. A blank rule price inherits the row default; a blank row default counts as 0. Drag rules or use the arrows to change priority.',
+      'dialog.copyFrom': 'Copy prices from',
+      'dialog.copyNone': 'No other rule has prices',
+      'dialog.moveUp': 'Move up',
+      'dialog.moveDown': 'Move down',
+      'dialog.invalidHoliday': 'Use YYYY-MM-DD or YYYY-MM-DD~YYYY-MM-DD for holidays.',
+      'dialog.invalidWindow': 'Use HH:MM-HH:MM for time windows.',
+      'pill.bandPricing': 'Priced by the rule matched at each request time.',
+      'table.bandSubtotal': '{band} subtotal',
+      'dialog.daysShort': 'SMTWTFS',
+      'dialog.ruleRemove': 'Remove rule',
+      'dialog.bandsCount': '{count} rules',
+      'dialog.baseHint': 'The row above is the fallback price: it applies when no rule matches.',
     };
 
     const ZH = {
@@ -107,7 +151,7 @@ window.__ModuleLoader__.load({
       'detail.grandTotal': '含子代理合计 {amount}',
       'dialog.title': '模型单价设置',
       'dialog.hint':
-        '单价按每 1M tokens 计。缓存输入指命中缓存的输入 token；输入指未命中缓存的输入 token（缓存写入按输入价计）；输出指生成的 token。留空的行表示未定价。',
+        '单价按每 1M tokens 计。缓存输入指命中缓存的输入 token；输入指未命中缓存的输入 token（缓存写入按输入价计）；输出指生成的 token。没有保存任何价格行的模型视为未定价。',
       'dialog.models': '本会话使用过的模型',
       'dialog.model': '模型',
       'dialog.cachedInput': '缓存输入',
@@ -115,7 +159,7 @@ window.__ModuleLoader__.load({
       'dialog.output': '输出',
       'dialog.usage': '用量 / 金额',
       'dialog.default': '默认（*）',
-      'dialog.defaultHint': '默认单价作用于所有没有单独定价的模型。',
+      'dialog.defaultHint': '底部默认（*）作用于没有单独价格行的模型；模型行内的价格是该模型所有规则的兜底价。',
       'dialog.add': '添加模型',
       'dialog.addPlaceholder': 'provider/model 或模型 ID',
       'dialog.addAction': '添加',
@@ -134,6 +178,50 @@ window.__ModuleLoader__.load({
       'dialog.invalidKey': '请输入模型键。',
       'dialog.duplicate': '该模型键已存在。',
       'dialog.invalidPrice': '单价必须大于或等于 0。',
+      'dialog.rules': '规则',
+      'dialog.addRule': '添加规则',
+      'dialog.ruleName': '模式名称',
+      'dialog.rulePresetPeak': '峰时',
+      'dialog.rulePresetOffPeak': '谷时',
+      'dialog.applyDeepseek': '套用 DeepSeek 峰谷预设',
+      'dialog.ruleWeekly': '每周循环',
+      'dialog.ruleDays': '循环星期',
+      'dialog.ruleWindows': '循环时间（HH:MM-HH:MM，逗号分隔；留空表示全天）',
+      'dialog.ruleSkipHolidays': '跳过节假日（继续匹配下一条）',
+      'dialog.ruleEnabled': '启用',
+      'dialog.rulePriority': '优先级 {index}',
+      'dialog.rulePrices': '规则单价（留空继承行内默认价）',
+      'dialog.ruleShadowed': '被上方规则完全覆盖，永远不会命中',
+      'dialog.dragRule': '拖动排序',
+      'dialog.editRule': '点击编辑规则条件',
+      'dialog.edit': '编辑',
+      'dialog.editRuleTitle': '编辑规则 · {model}',
+      'dialog.confirm': '确定',
+      'dialog.dayNames': '周日 周一 周二 周三 周四 周五 周六',
+      'dialog.ruleDaysAll': '每天',
+      'dialog.ruleDaysRange': '{from}至{to}',
+      'dialog.ruleDaysSeparator': '、',
+      'dialog.ruleAllDay': '全天',
+      'dialog.ruleSkipHolidaysShort': '跳过节假日',
+      'dialog.ruleDisabled': '已停用',
+      'dialog.holidaysToggle': '节假日（{count}）',
+      'dialog.holidays': '节假日（YYYY-MM-DD 或 YYYY-MM-DD~YYYY-MM-DD，每行一条）',
+      'dialog.currentRule': '当前命中：{rule}',
+      'dialog.defaultPrice': '行内默认价',
+      'dialog.ruleNote':
+        '规则从上到下依次匹配，首个命中生效；跳过节假日只跳过这一条，继续匹配下一条。规则价格留空继承行内默认价，行内默认价留空按 0 计。可拖拽规则或用箭头调整优先级。',
+      'dialog.copyFrom': '从其他规则复制单价',
+      'dialog.copyNone': '其他规则还没有单价',
+      'dialog.moveUp': '上移',
+      'dialog.moveDown': '下移',
+      'dialog.invalidHoliday': '节假日请写 YYYY-MM-DD 或 YYYY-MM-DD~YYYY-MM-DD。',
+      'dialog.invalidWindow': '时间窗请写 HH:MM-HH:MM。',
+      'pill.bandPricing': '按每次请求命中的规则分别计价。',
+      'table.bandSubtotal': '{band} 小计',
+      'dialog.daysShort': '日一二三四五六',
+      'dialog.ruleRemove': '删除规则',
+      'dialog.bandsCount': '{count} 条规则',
+      'dialog.baseHint': '上方行内单价是兜底价：没有任何规则命中时使用。',
     };
 
     const CSS = `
@@ -356,7 +444,7 @@ window.__ModuleLoader__.load({
 .dsh-token-cost-table { min-width: 620px; }
 .dsh-token-cost-row {
   display: grid;
-  grid-template-columns: minmax(150px, 1.4fr) repeat(3, minmax(84px, 1fr)) minmax(120px, auto) 24px;
+  grid-template-columns: minmax(150px, 1.4fr) repeat(3, minmax(84px, 1fr)) minmax(120px, auto) minmax(72px, auto) 24px;
   gap: 6px 8px;
   align-items: center;
   padding: 2px 0;
@@ -429,6 +517,133 @@ window.__ModuleLoader__.load({
 .dsh-token-cost-button[data-primary="true"]:hover { background: var(--dsw-alias-button-info-hover); filter: none; }
 .dsh-token-cost-button[data-reset="true"] { margin-right: auto; background: transparent; color: var(--dsw-alias-label-tertiary); }
 .dsh-token-cost-button[data-reset="true"]:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dsh-token-cost-card-row-band { color: var(--dsw-alias-label-secondary); }
+
+/* Legacy band controls (kept while the inline-rule stylesheet below overrides them) */
+.dsh-token-cost-mode { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0 2px; }
+.dsh-token-cost-mode label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.dsh-token-cost-schedule {
+  margin-top: 12px; padding: 12px;
+  border: .5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1));
+}
+.dsh-token-cost-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.dsh-token-cost-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+.dsh-token-cost-field input, .dsh-token-cost-field textarea {
+  box-sizing: border-box; min-width: 0;
+  border: .5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm, 6px);
+  outline: none; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit;
+}
+.dsh-token-cost-field input { height: 32px; padding: 0 9px; }
+.dsh-token-cost-field textarea { width: 100%; min-height: 60px; padding: 7px 9px; resize: vertical; font-size: 12px; }
+.dsh-token-cost-field input:focus, .dsh-token-cost-field textarea:focus { border-color: var(--dsw-alias-state-business-primary); }
+.dsh-token-cost-preset { width: 240px; }
+.dsh-token-cost-zone { width: 180px; }
+.dsh-token-cost-band {
+  margin-top: 8px; padding: 9px 10px;
+  border: .5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsh-token-cost-band-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dsh-token-cost-band-name { width: 132px; }
+.dsh-token-cost-band-head input[type="checkbox"] { accent-color: var(--dsw-alias-state-business-primary); }
+.dsh-token-cost-band-head label { display: inline-flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+.dsh-token-cost-days { display: flex; gap: 3px; }
+.dsh-token-cost-day {
+  width: 24px; height: 26px; padding: 0;
+  border: .5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent; color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 11px; cursor: pointer;
+}
+.dsh-token-cost-day[data-on="true"] { background: var(--dsw-alias-button-info-fill); border-color: transparent; color: #fff; }
+.dsh-token-cost-windows { width: 280px; }
+.dsh-token-cost-mini {
+  width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: var(--dsw-radius-sm, 6px); background: transparent;
+  color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 13px; cursor: pointer;
+}
+.dsh-token-cost-mini:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dsh-token-cost-mini:disabled { opacity: .35; cursor: default; }
+.dsh-token-cost-holidays { margin-top: 10px; }
+.dsh-token-cost-current { margin-top: 8px; color: var(--dsw-alias-label-secondary); font-size: 11px; }
+.dsh-token-cost-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+.dsh-token-cost-tab {
+  height: 28px; padding: 0 12px;
+  border: .5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; cursor: pointer;
+}
+.dsh-token-cost-tab[aria-selected="true"] { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dsh-token-cost-band-toggle { height: 26px; padding: 0 8px; font-size: 11px; }
+.dsh-token-cost-row-detail {
+  padding: 8px 10px 12px;
+  border-bottom: .5px solid var(--dsw-alias-border-l1);
+}
+.dsh-token-cost-schedule-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.dsh-token-cost-band-prices { margin-top: 10px; }
+
+/* Inline rules (row default + ordered exceptions) */
+.dsh-token-cost-row-detail { padding: 2px 0 8px; border-bottom: .5px solid var(--dsw-alias-border-l1); }
+.dsh-token-cost-rules { display: flex; flex-direction: column; gap: 2px; }
+.dsh-token-cost-rule { padding: 3px 0; border: 0; border-radius: 0; background: transparent; }
+.dsh-token-cost-rule + .dsh-token-cost-rule { border-top: .5px dashed var(--dsw-alias-border-l1); }
+.dsh-token-cost-rule[data-dragging="true"] { opacity: .45; }
+.dsh-token-cost-rule[data-drag-over="true"] { box-shadow: inset 0 2px 0 var(--dsw-alias-state-business-primary); }
+.dsh-token-cost-rule[data-enabled="false"] { opacity: .6; }
+.dsh-token-cost-rule-summary { display: flex; align-items: center; gap: 4px; min-height: 26px; }
+.dsh-token-cost-rule-summary-btn {
+  display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0;
+  padding: 2px 6px 2px 18px; border: 0; border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent; color: inherit; font: inherit; font-size: 12px;
+  text-align: left; cursor: pointer; overflow: hidden;
+}
+.dsh-token-cost-rule-summary-btn:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-token-cost-rule-summary-btn[aria-expanded="true"] { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-token-cost-rule-title { flex: none; font-weight: 600; white-space: nowrap; }
+.dsh-token-cost-rule-desc {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary); font-size: 11px;
+}
+.dsh-token-cost-rule-form label {
+  display: inline-flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-size: 11px; white-space: nowrap;
+}
+.dsh-token-cost-rule-form label.dsh-token-cost-field {
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+}
+.dsh-token-cost-rule-form input[type="checkbox"] { accent-color: var(--dsw-alias-state-business-primary); }
+.dsh-token-cost-drag {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: var(--dsw-radius-sm, 6px);
+  cursor: grab; color: var(--dsw-alias-label-tertiary); font-size: 14px; user-select: none;
+}
+.dsh-token-cost-drag:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dsh-token-cost-priority { flex: none; color: var(--dsw-alias-label-tertiary); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dsh-token-cost-rule-name { width: 96px; }
+.dsh-token-cost-rule-windows { width: 250px; }
+.dsh-token-cost-rule-prices { margin-top: 0; }
+.dsh-token-cost-rule-prices .dsh-token-cost-copy { width: 140px; }
+.dsh-token-cost-rule-edit {
+  height: 22px; padding: 0 8px;
+  border: .5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary);
+  font: inherit; font-size: 11px; line-height: 20px; cursor: pointer;
+}
+.dsh-token-cost-rule-edit:hover { filter: brightness(1.08); color: var(--dsw-alias-label-primary); }
+.dsh-token-cost-rule-edit:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.dsh-token-cost-rule-warning { margin: 0 0 2px 18px; color: var(--dsw-alias-state-warning-primary, #e5a50a); font-size: 11px; }
+.dsh-token-cost-rule-controls { display: inline-flex; align-items: center; gap: 2px; }
+.dsh-token-cost-band-toggle { width: 24px; height: 24px; padding: 0; font-size: 16px; line-height: 1; }
+.dsh-token-cost-rule .dsh-token-cost-usage { padding-right: 4px; }
+.dsh-token-cost-rule-dialog { width: min(620px, calc(100vw - 32px)); }
+.dsh-token-cost-rule-dialog-inner { padding: 18px; }
+.dsh-token-cost-rule-dialog-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.dsh-token-cost-rule-dialog-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 22px; }
+.dsh-token-cost-rule-form { display: flex; flex-direction: column; gap: 10px; }
+.dsh-token-cost-rule-form-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dsh-token-cost-rule-form .dsh-token-cost-rule-name { width: 100%; }
+.dsh-token-cost-rule-form .dsh-token-cost-rule-windows { flex: 1; width: auto; min-width: 180px; }
+.dsh-token-cost-rule-form .dsh-token-cost-copy { width: 100%; }
+.dsh-token-cost-rule-form .dsh-token-cost-field { flex: 1; min-width: 90px; }
+.dsh-token-cost-rule-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.dsh-token-cost-rule-dialog-note { margin-top: 10px; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
 
 /* Hide the host's built-in usage readings; our combined pill replaces them. */
 [data-composer-stat="usage"] { display: none !important; }
@@ -441,10 +656,13 @@ window.__ModuleLoader__.load({
 }
 `;
 
-    // ---------- store (unchanged) ----------
+    // ---------- store (v3: row default + ordered rules per model) ----------
+
+    const PRICE_FIELDS = ['input', 'cacheRead', 'output'];
+    const FIXED_TIMEZONE = 'Asia/Shanghai';
 
     function emptyStore() {
-      return { version: 2, currency: DEFAULT_CURRENCY, models: {} };
+      return { version: 3, currency: DEFAULT_CURRENCY, models: {} };
     }
 
     function nonNegative(value) {
@@ -452,23 +670,165 @@ window.__ModuleLoader__.load({
       return Number.isFinite(number) && number >= 0 ? number : 0;
     }
 
+    /** Blank fields stay absent so a rule can inherit them from the row default. */
+    function parsePrice(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+      const price = {};
+      let any = false;
+      for (const field of PRICE_FIELDS) {
+        const raw = value[field];
+        if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) continue;
+        const number = nonNegative(raw);
+        if (!Number.isFinite(number)) continue;
+        price[field] = number;
+        any = true;
+      }
+      return any ? price : null;
+    }
+
+    /** Fill missing price fields from the fallback, then with 0. */
+    function completePrice(price, fallback) {
+      const result = {};
+      for (const field of PRICE_FIELDS) {
+        const value = price && price[field] !== undefined
+          ? price[field]
+          : fallback && fallback[field] !== undefined ? fallback[field] : 0;
+        result[field] = value;
+      }
+      return result;
+    }
+
+    function normalizeRule(raw, index) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+      const days = Array.isArray(raw.days)
+        ? raw.days.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6) : [];
+      const windows = Array.isArray(raw.windows)
+        ? raw.windows.filter((w) => typeof w === 'string' && /^\d{2}:\d{2}-\d{2}:\d{2}$/.test(w)).slice(0, 12)
+        : [];
+      const weekly = raw.weekly === true || (raw.weekly === undefined && days.length > 0);
+      return {
+        id: typeof raw.id === 'string' && raw.id !== '' ? raw.id : `b${index + 1}`,
+        label: typeof raw.label === 'string' ? raw.label.trim().slice(0, 24) : '',
+        weekly,
+        days: weekly ? days : [],
+        windows,
+        excludeHolidays: raw.excludeHolidays === true,
+        enabled: raw.enabled !== false,
+      };
+    }
+
+    function normalizeSchedule(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+      const bands = [];
+      const seen = new Set();
+      const source = Array.isArray(raw.bands) ? raw.bands : [];
+      for (const band of source) {
+        if (!band || typeof band !== 'object' || Array.isArray(band)) continue;
+        // The old "default band" is now the model row's inline default price.
+        if (band.isDefault === true) continue;
+        const rule = normalizeRule(band, bands.length);
+        if (!rule) continue;
+        let id = rule.id;
+        if (seen.has(id)) id = `b${bands.length + 1}`;
+        while (seen.has(id)) id += 'x';
+        seen.add(id);
+        bands.push({ ...rule, id });
+      }
+      if (bands.length === 0) return null;
+      const holidays = Array.isArray(raw.holidays)
+        ? raw.holidays.filter((h) => typeof h === 'string'
+          && /^\d{4}-\d{2}-\d{2}(~\d{4}-\d{2}-\d{2})?$/.test(h)).slice(0, 200)
+        : [];
+      return { timezone: FIXED_TIMEZONE, bands, holidays };
+    }
+
     function normalizeStore(raw) {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return emptyStore();
       const models = {};
       const source = raw.models && typeof raw.models === 'object' ? raw.models : {};
+      // An older draft used one global schedule for every model; migrate it.
+      const inheritedSchedule = raw.schedule && typeof raw.schedule === 'object' ? raw.schedule : null;
       for (const [key, value] of Object.entries(source)) {
         if (typeof key !== 'string' || key.length === 0 || !value || typeof value !== 'object') continue;
-        models[key] = {
-          input: nonNegative(value.input),
-          cacheRead: nonNegative(value.cacheRead),
-          output: nonNegative(value.output),
-        };
+        const nested = value.base && typeof value.base === 'object' && !Array.isArray(value.base);
+        const rawBase = nested ? value.base : value;
+        const rawSchedule = value.schedule && typeof value.schedule === 'object'
+          ? value.schedule : inheritedSchedule;
+        const rawBandPrices = value.bandPrices && typeof value.bandPrices === 'object' && !Array.isArray(value.bandPrices)
+          ? value.bandPrices
+          : (value.bands && typeof value.bands === 'object' && !Array.isArray(value.bands) ? value.bands : {});
+        let base = parsePrice(rawBase);
+        // The old "default band" was the active fallback while a schedule was
+        // enabled, so its price becomes the new row default.
+        if (rawSchedule && Array.isArray(rawSchedule.bands)) {
+          const defaultBand = rawSchedule.bands.find((band) =>
+            band && typeof band === 'object' && band.isDefault === true);
+          const defaultPrice = defaultBand ? parsePrice(rawBandPrices[defaultBand.id]) : null;
+          if (defaultPrice) base = { ...(base || {}), ...defaultPrice };
+        }
+        const schedule = normalizeSchedule(rawSchedule);
+        const bandPrices = {};
+        if (schedule) {
+          for (const band of schedule.bands) {
+            const parsed = parsePrice(rawBandPrices[band.id]);
+            if (parsed) bandPrices[band.id] = parsed;
+          }
+        }
+        if (!base && Object.keys(bandPrices).length === 0 && !schedule) continue;
+        models[key] = { base, schedule, bandPrices };
       }
       const currency =
         typeof raw.currency === 'string' && raw.currency.trim() !== ''
           ? raw.currency.trim().slice(0, 4).replace(/^¥$/, '￥')
           : DEFAULT_CURRENCY;
-      return { version: 2, currency, models };
+      return { version: 3, currency, models };
+    }
+
+    function hasSchedule(store) {
+      return Boolean(store && Object.values(store.models || {}).some((entry) => entry && entry.schedule));
+    }
+
+    function hasPriceValues(price) {
+      return Boolean(price) && PRICE_FIELDS.some((field) =>
+        typeof price[field] === 'number' && price[field] > 0);
+    }
+
+    function storeHasPriceValues(currentStore) {
+      return Object.values(currentStore.models || {}).some((entry) => {
+        if (!entry) return false;
+        if (hasPriceValues(entry.base)) return true;
+        return Object.values(entry.bandPrices || {}).some(hasPriceValues);
+      });
+    }
+
+    /**
+     * Fill prices lost from a v3 store that was saved while the settings page
+     * failed to populate its draft (the 2026-12 v3 draft bug). Once any real
+     * v3 price exists, v3 is authoritative and legacy keys are not consulted.
+     */
+    function mergeLegacyPrices(currentStore, legacyStore, includeMissing) {
+      const models = { ...currentStore.models };
+      for (const [key, legacy] of Object.entries(legacyStore.models)) {
+        if (!legacy || !legacy.base) continue;
+        const existing = models[key];
+        if (!existing) {
+          if (includeMissing) models[key] = legacy;
+          continue;
+        }
+        const currentBase = existing.base || {};
+        if (!hasPriceValues(currentBase)) {
+          models[key] = { ...existing, base: { ...legacy.base } };
+          continue;
+        }
+        const mergedBase = { ...currentBase };
+        for (const field of PRICE_FIELDS) {
+          if (mergedBase[field] === undefined && legacy.base[field] !== undefined) {
+            mergedBase[field] = legacy.base[field];
+          }
+        }
+        models[key] = { ...existing, base: mergedBase };
+      }
+      return { ...currentStore, models };
     }
 
     function readStored(key) {
@@ -482,9 +842,24 @@ window.__ModuleLoader__.load({
 
     function loadStore() {
       const current = readStored(STORAGE_KEY);
-      if (current) return normalizeStore(current);
-      const legacy = readStored(LEGACY_STORAGE_KEY);
-      return legacy ? normalizeStore(legacy) : emptyStore();
+      if (current) {
+        const currentStore = normalizeStore(current);
+        const hasCurrentPrices = storeHasPriceValues(currentStore);
+        let merged = null;
+        for (const key of LEGACY_STORAGE_KEYS) {
+          const legacy = readStored(key);
+          if (!legacy) continue;
+          merged = mergeLegacyPrices(
+            merged || currentStore, normalizeStore(legacy), !hasCurrentPrices,
+          );
+        }
+        return merged || currentStore;
+      }
+      for (const key of LEGACY_STORAGE_KEYS) {
+        const legacy = readStored(key);
+        if (legacy) return normalizeStore(legacy);
+      }
+      return emptyStore();
     }
 
     let store = loadStore();
@@ -505,7 +880,7 @@ window.__ModuleLoader__.load({
     }
 
     function onStorage(event) {
-      if (event.key !== null && event.key !== STORAGE_KEY && event.key !== LEGACY_STORAGE_KEY) return;
+      if (event.key !== null && event.key !== STORAGE_KEY && !LEGACY_STORAGE_KEYS.includes(event.key)) return;
       store = loadStore();
       notifyStore();
     }
@@ -523,6 +898,7 @@ window.__ModuleLoader__.load({
       store = normalizeStore(next);
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+        for (const key of LEGACY_STORAGE_KEYS) window.localStorage.removeItem(key);
       } catch {
         /* keep the in-memory value usable when storage is unavailable */
       }
@@ -653,7 +1029,27 @@ window.__ModuleLoader__.load({
       }, [locale]);
     }
 
-    // ---------- route keys and price resolution (unchanged) ----------
+    // ---------- route keys, pricing rules and price resolution ----------
+
+    const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const RULE_PRESETS = {
+      peak: {
+        days: [1, 2, 3, 4, 5], windows: ['09:00-12:00', '14:00-18:00'],
+        excludeHolidays: true, weekly: true,
+      },
+      offpeak: {
+        days: [1, 2, 3, 4, 5], windows: ['00:00-09:00', '12:00-14:00', '18:00-00:00'],
+        excludeHolidays: true, weekly: true,
+      },
+    };
+    const DEEPSEEK_PRESET = {
+      timezone: FIXED_TIMEZONE,
+      bands: [
+        { id: 'peak', label: '峰时', ...RULE_PRESETS.peak },
+      ],
+      // Starting template only: verify against the provider's holiday calendar.
+      holidays: ['2026-09-25~2026-09-27', '2026-10-01~2026-10-07'],
+    };
 
     function routeCandidates(route) {
       const candidates = [];
@@ -666,13 +1062,188 @@ window.__ModuleLoader__.load({
       return candidates;
     }
 
-    function resolvePrice(table, route) {
+    /**
+     * Pick the first matching pricing entry (route keys, then `*`), then let
+     * that entry's own rules decide the price. A matched rule with blank price
+     * fields inherits the row default; a blank row default counts as 0.
+     */
+    function priceForBand(entry, bandId) {
+      if (!entry) return null;
+      const rulePrice = bandId && bandId !== 'default' && entry.bandPrices
+        ? entry.bandPrices[bandId] : null;
+      return completePrice(rulePrice, entry.base);
+    }
+
+    function resolveEntry(table, route, time) {
       const candidates = routeCandidates(route);
       for (const key of candidates) {
-        const price = table.get(key);
-        if (price) return { key, price };
+        const entry = table.get(key);
+        if (!entry) continue;
+        if (entry.schedule) {
+          const bandId = bandForTime(entry.schedule, time);
+          return {
+            key, entry, schedule: entry.schedule, bandId,
+            price: priceForBand(entry, bandId),
+          };
+        }
+        return { key, entry, schedule: null, bandId: 'default', price: priceForBand(entry, 'default') };
       }
-      return { key: candidates[0], price: null };
+      return { key: candidates[candidates.length - 1], entry: null, schedule: null, bandId: 'default', price: null };
+    }
+
+    function resolvePrice(table, route, time) {
+      const resolved = resolveEntry(table, route, time);
+      return { key: resolved.key, price: resolved.price };
+    }
+
+    function parseWindow(text) {
+      const parts = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(String(text || ''));
+      if (!parts) return null;
+      const hours = [Number(parts[1]), Number(parts[3])];
+      const minutes = [Number(parts[2]), Number(parts[4])];
+      if (hours[0] > 23 || hours[1] > 23 || minutes[0] > 59 || minutes[1] > 59) return null;
+      return [hours[0] * 60 + minutes[0], hours[1] * 60 + minutes[1]];
+    }
+
+    function windowMatches(range, minutes) {
+      const [start, end] = range;
+      if (start === end) return true;
+      if (start < end) return minutes >= start && minutes < end;
+      return minutes >= start || minutes < end; // crosses midnight
+    }
+
+    /**
+     * Resolve one billed timestamp to a rule id. All windows are interpreted
+     * in Asia/Shanghai and are left-closed / right-open. A missing timestamp
+     * goes to the row default, never to "now", so historical amounts cannot
+     * drift as the clock moves.
+     */
+    function bandForTime(schedule, time) {
+      if (!schedule || !Array.isArray(schedule.bands) || schedule.bands.length === 0) return 'default';
+      if (!Number.isSafeInteger(time) || time <= 0) return 'default';
+      let parts;
+      try {
+        parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: schedule.timezone || FIXED_TIMEZONE,
+          weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        }).formatToParts(new Date(time));
+      } catch {
+        return 'default';
+      }
+      const part = (type) => {
+        const found = parts.find((entry) => entry.type === type);
+        return found ? found.value : '';
+      };
+      const weekday = Math.max(0, WEEKDAYS.indexOf(part('weekday')));
+      const date = `${part('year')}-${part('month')}-${part('day')}`;
+      const minutes = Number(part('hour')) * 60 + Number(part('minute'));
+      const holiday = (schedule.holidays || []).some((entry) => {
+        if (entry === date) return true;
+        const split = entry.split('~');
+        return split.length === 2 && date >= split[0] && date <= split[1];
+      });
+      for (const band of schedule.bands) {
+        if (band.enabled === false) continue;
+        if (band.excludeHolidays && holiday) continue;
+        if (band.weekly && Array.isArray(band.days) && band.days.length > 0 && !band.days.includes(weekday)) continue;
+        if (Array.isArray(band.windows) && band.windows.length > 0) {
+          const ranges = band.windows.map(parseWindow).filter(Boolean);
+          if (ranges.length > 0 && !ranges.some((range) => windowMatches(range, minutes))) continue;
+        }
+        return band.id;
+      }
+      return 'default';
+    }
+
+    function bandLabelOf(schedule, bandId) {
+      if (!bandId || bandId === 'default') return null;
+      const band = schedule && Array.isArray(schedule.bands)
+        ? schedule.bands.find((entry) => entry.id === bandId) : null;
+      return band ? band.label : null;
+    }
+
+    /** Human-readable weekday set, e.g. `周一至周五` / `Mon–Fri`. */
+    function ruleDaysText(days, t) {
+      const names = t('dialog.dayNames').split(' ');
+      const selected = [...new Set(Array.isArray(days) ? days : [])]
+        .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
+        .sort((left, right) => left - right);
+      if (selected.length === 0 || selected.length === 7) return t('dialog.ruleDaysAll');
+      const ranges = [];
+      let start = selected[0];
+      let previous = selected[0];
+      for (let index = 1; index < selected.length; index += 1) {
+        const day = selected[index];
+        if (day === previous + 1) {
+          previous = day;
+          continue;
+        }
+        ranges.push([start, previous]);
+        start = day;
+        previous = day;
+      }
+      ranges.push([start, previous]);
+      return ranges.map(([from, to]) =>
+        (from === to ? names[from] : t('dialog.ruleDaysRange', { from: names[from], to: names[to] })),
+      ).join(t('dialog.ruleDaysSeparator'));
+    }
+
+    function displayWindow(text) {
+      const match = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(String(text || ''));
+      if (!match) return String(text || '');
+      return `${Number(match[1])}:${match[2]}-${Number(match[3])}:${match[4]}`;
+    }
+
+    /** Compact condition line shown above each rule's price inputs. */
+    function ruleConditionsText(band, t) {
+      const parts = [];
+      if (band.weekly) parts.push(ruleDaysText(band.days, t));
+      const windows = (Array.isArray(band.windows) ? band.windows : []).map(displayWindow);
+      parts.push(windows.length > 0 ? windows.join(', ') : t('dialog.ruleAllDay'));
+      if (band.excludeHolidays === true) parts.push(t('dialog.ruleSkipHolidaysShort'));
+      if (band.enabled === false) parts.push(t('dialog.ruleDisabled'));
+      return parts.join(' · ');
+    }
+
+    function segmentsOf(range) {
+      const [start, end] = range;
+      if (start === end) return [[0, 1440]]; // 00:00-00:00 means all day
+      return start < end ? [[start, end]] : [[start, 1440], [0, end]];
+    }
+
+    /** Warn when an earlier rule matches every instant a later rule could. */
+    function shadowedRuleIds(schedule) {
+      const result = new Set();
+      const bands = schedule && Array.isArray(schedule.bands) ? schedule.bands : [];
+      for (let i = 0; i < bands.length; i += 1) {
+        const later = bands[i];
+        if (later.enabled === false) continue;
+        for (let j = 0; j < i; j += 1) {
+          const earlier = bands[j];
+          if (earlier.enabled === false) continue;
+          // A holiday-skipping earlier rule cannot cover the later rule on holidays.
+          if (earlier.excludeHolidays && !later.excludeHolidays) continue;
+          if (earlier.weekly
+            && (!later.weekly || !later.days.every((day) => earlier.days.includes(day)))) continue;
+          const wide = earlier.windows.length > 0
+            ? earlier.windows.map(parseWindow).filter(Boolean) : [[0, 0]];
+          const narrow = later.windows.length > 0
+            ? later.windows.map(parseWindow).filter(Boolean) : [[0, 0]];
+          if (wide.length === 0 || narrow.length === 0) continue;
+          const covered = narrow.every((target) => wide.some((source) =>
+            segmentsOf(target).every(([start, end]) =>
+              segmentsOf(source).some(([from, to]) => from <= start && end <= to))));
+          if (!covered) continue;
+          result.add(later.id);
+          break;
+        }
+      }
+      return result;
+    }
+
+    function pricingOf(currentStore) {
+      return { currency: currentStore.currency, table: priceTableOf(currentStore) };
     }
 
     const storeTableCache = new WeakMap();
@@ -734,7 +1305,7 @@ window.__ModuleLoader__.load({
       if (!projection || !Array.isArray(projection.turns)) return entries;
       for (const row of projection.turns) {
         if (row[0] !== turn) continue;
-        entries.push({ routeId: row[1], buckets: bucketsFromRow(row, 2) });
+        entries.push({ routeId: row[1], billedAt: row[2], buckets: bucketsFromRow(row, 3) });
       }
       return entries;
     }
@@ -743,7 +1314,7 @@ window.__ModuleLoader__.load({
       const entries = [];
       if (!projection || !Array.isArray(projection.totals)) return entries;
       for (const row of projection.totals) {
-        entries.push({ routeId: row[0], buckets: bucketsFromRow(row, 1) });
+        entries.push({ routeId: row[0], billedAt: row[1], buckets: bucketsFromRow(row, 2) });
       }
       return entries;
     }
@@ -945,27 +1516,42 @@ window.__ModuleLoader__.load({
 
     // ---------- data aggregation ----------
 
-    function addAggregate(map, routeId, buckets) {
-      const current = map.get(routeId) || { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+    function addAggregate(map, key, routeId, meta, buckets) {
+      const current = map.get(key) || {
+        routeId, ...meta, input: 0, cacheRead: 0, cacheWrite: 0, output: 0,
+      };
       current.input += buckets.uncachedInputTokens;
       current.cacheRead += buckets.cacheReadTokens;
       current.cacheWrite += buckets.cacheWriteTokens;
       current.output += buckets.outputTokens;
-      map.set(routeId, current);
+      map.set(key, current);
     }
 
-    /** Rows from the Host projection, one per provider/model route. */
-    function rowsFromProjection(projection, scope, table, t, catalogValue) {
+    /** Rows from the Host projection, one per provider/model route and band. */
+    function rowsFromProjection(projection, scope, pricing, t, catalogValue) {
       const map = new Map();
+      const collect = (entries) => {
+        for (const entry of entries) {
+          const route = routeAt(projection, entry.routeId);
+          const resolved = resolveEntry(pricing.table, route, entry.billedAt);
+          const bandLabel = bandLabelOf(resolved.schedule, resolved.bandId);
+          addAggregate(map, `${entry.routeId}|${resolved.bandId}`, entry.routeId, {
+            bandId: resolved.bandId,
+            bandGroup: resolved.bandId === 'default' ? 'default' : `${resolved.key}|${resolved.bandId}`,
+            bandLabel,
+            price: resolved.price,
+          }, entry.buckets);
+        }
+      };
       if (scope.kind === 'session') {
-        for (const entry of totalEntries(projection)) addAggregate(map, entry.routeId, entry.buckets);
+        collect(totalEntries(projection));
       } else {
-        for (const entry of turnEntries(projection, scope.turn)) addAggregate(map, entry.routeId, entry.buckets);
+        collect(turnEntries(projection, scope.turn));
       }
       const rows = [];
-      for (const [routeId, agg] of map) {
-        const route = routeAt(projection, routeId);
-        const price = resolvePrice(table, route).price;
+      for (const agg of map.values()) {
+        const route = routeAt(projection, agg.routeId);
+        const price = agg.price;
         const buckets = {
           cacheRead: agg.cacheRead,
           input: agg.input + agg.cacheWrite, // cache writes bill at the input price
@@ -986,7 +1572,12 @@ window.__ModuleLoader__.load({
             )
           : null;
         rows.push({
-          label: modelLabel(route, t, catalogValue),
+          label: agg.bandLabel
+            ? `${modelLabel(route, t, catalogValue)} · ${agg.bandLabel}`
+            : modelLabel(route, t, catalogValue),
+          bandId: agg.bandId,
+          bandGroup: agg.bandGroup,
+          bandLabel: agg.bandLabel,
           buckets,
           total,
           cost,
@@ -998,7 +1589,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Fallback row when the Host projection has no rows for this scope. */
-    function rowsFromFallback(usage, route, table, t, catalogValue) {
+    function rowsFromFallback(usage, route, pricing, t, catalogValue) {
       if (!usage || typeof usage !== 'object') return [];
       const raw = normalizeBuckets(usage);
       if (!raw) return [];
@@ -1010,10 +1601,15 @@ window.__ModuleLoader__.load({
       };
       const total = buckets.cacheRead + buckets.input + buckets.output;
       if (total === 0) return [];
-      const price = resolvePrice(table, route).price;
+      // The turn-tail usage has no billing timestamp; use the row default
+      // rather than "now" so a historical reading cannot drift over time.
+      const price = resolvePrice(pricing.table, route, 0).price;
       const cost = price ? costOfBuckets(raw, price) : null;
       return [
         {
+          bandId: 'default',
+          bandGroup: 'default',
+          bandLabel: null,
           label: price ? modelLabel(route, t, catalogValue) : t('table.allModels'),
           buckets,
           total,
@@ -1024,7 +1620,7 @@ window.__ModuleLoader__.load({
       ];
     }
 
-    function summarizeRows(rows, t, currency) {
+    function summarizeRows(rows, t, currency, pricing) {
       const sorted = [...rows].sort((left, right) => {
         const a = left.cost;
         const b = right.cost;
@@ -1058,9 +1654,45 @@ window.__ModuleLoader__.load({
         unit: tokens > 0 ? (amount / tokens) * 1e6 : null,
         isTotal: true,
       };
+      const bandMap = new Map();
+      for (const row of rows) {
+        const group = row.bandGroup || 'default';
+        const sub = bandMap.get(group) || {
+          bandId: group, bandLabel: row.bandLabel || null, tokens: 0, amount: 0, pricedCount: 0,
+          buckets: { cacheRead: 0, input: 0, output: 0, cacheWrite: 0 },
+          unpriced: [],
+        };
+        sub.tokens += row.total;
+        sub.buckets.cacheRead += row.buckets.cacheRead;
+        sub.buckets.input += row.buckets.input;
+        sub.buckets.output += row.buckets.output;
+        sub.buckets.cacheWrite += row.buckets.cacheWrite || 0;
+        if (row.cost === null) sub.unpriced.push(row.label);
+        else {
+          sub.amount += row.cost;
+          sub.pricedCount += 1;
+        }
+        bandMap.set(group, sub);
+      }
+      const bandSummaries = [...bandMap.values()]
+        .map((sub) => {
+          return {
+            bandId: sub.bandId,
+            bandLabel: sub.bandLabel,
+            label: sub.bandLabel ? t('table.bandSubtotal', { band: sub.bandLabel }) : t('dialog.defaultPrice'),
+            buckets: sub.buckets,
+            total: sub.tokens,
+            cost: sub.pricedCount > 0 ? sub.amount : null,
+            unit: sub.tokens > 0 && sub.pricedCount > 0 ? (sub.amount / sub.tokens) * 1e6 : null,
+            unpriced: sub.unpriced,
+            anyPriced: sub.pricedCount > 0,
+            isBand: true,
+          };
+        });
       return {
         rows: sorted,
         totalRow,
+        bandSummaries,
         tokens,
         amount,
         unpriced,
@@ -1069,21 +1701,21 @@ window.__ModuleLoader__.load({
       };
     }
 
-    function buildData(projection, scope, usage, route, table, t, currency, catalogValue) {
+    function buildData(projection, scope, usage, route, pricing, t, catalogValue) {
       const hasProjectionRows =
         projection !== undefined &&
         (scope.kind === 'session' || turnEntries(projection, scope.turn).length > 0);
       const rows = hasProjectionRows
-        ? rowsFromProjection(projection, scope, table, t, catalogValue)
-        : rowsFromFallback(usage, route, table, t, catalogValue);
+        ? rowsFromProjection(projection, scope, pricing, t, catalogValue)
+        : rowsFromFallback(usage, route, pricing, t, catalogValue);
       if (rows.length === 0) return null;
-      return summarizeRows(rows, t, currency);
+      return summarizeRows(rows, t, pricing.currency, pricing);
     }
 
-    function sessionData(projection, table, t, currency, catalogValue) {
+    function sessionData(projection, pricing, t, catalogValue) {
       if (!projection) return null;
-      const rows = rowsFromProjection(projection, { kind: 'session' }, table, t, catalogValue);
-      return rows.length ? summarizeRows(rows, t, currency) : null;
+      const rows = rowsFromProjection(projection, { kind: 'session' }, pricing, t, catalogValue);
+      return rows.length ? summarizeRows(rows, t, pricing.currency, pricing) : null;
     }
 
     // ---------- subagent rollup ----------
@@ -1123,7 +1755,7 @@ window.__ModuleLoader__.load({
      * projections have not been read yet falls back to its summary `tokenUsage`
      * for the token count only; it is never assigned a guessed amount.
      */
-    function subagentRollup(entries, projectionsBySession, sessionsById, table, currency, catalogValue, t, childProjections) {
+    function subagentRollup(entries, projectionsBySession, sessionsById, pricing, catalogValue, t, childProjections) {
       let count = 0;
       let tokens = 0;
       let amount = 0;
@@ -1137,12 +1769,12 @@ window.__ModuleLoader__.load({
           : undefined;
         const direct = childProjections ? childProjections[entry.id] : undefined;
         let projection = shared;
-        let data = projection ? sessionData(projection, table, t, currency, catalogValue) : null;
+        let data = projection ? sessionData(projection, pricing, t, catalogValue) : null;
         // Shared values arrive through live frames; a forced direct read is the
         // fallback when the manager marked the Session ready without tokenCost.
         if (!data && direct) {
           projection = direct;
-          data = sessionData(direct, table, t, currency, catalogValue);
+          data = sessionData(direct, pricing, t, catalogValue);
         }
         let childTokens = 0;
         let childAmount = null;
@@ -1207,7 +1839,7 @@ window.__ModuleLoader__.load({
       const amount =
         row.cost === null || (row.isTotal && !anyPriced)
           ? '—'
-          : `${partial && row.isTotal ? '≈' : ''}${formatCurrencyAmount(row.cost, currency)}`;
+          : `${partial && (row.isTotal || row.isBand) ? '≈' : ''}${formatCurrencyAmount(row.cost, currency)}`;
       const unit =
         row.unit === null || (row.isTotal && !anyPriced)
           ? '—'
@@ -1215,7 +1847,9 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         {
-          className: 'dsh-token-cost-card-row' + (row.isTotal ? ' dsh-token-cost-card-row-total' : ''),
+          className: 'dsh-token-cost-card-row'
+            + (row.isTotal ? ' dsh-token-cost-card-row-total' : '')
+            + (row.isBand ? ' dsh-token-cost-card-row-band' : ''),
         },
         h('span', { className: 'dsh-token-cost-card-model', title: row.label }, row.label),
         h(TokenShare, { value: row.buckets.cacheRead, total }),
@@ -1373,6 +2007,19 @@ window.__ModuleLoader__.load({
                 t,
               }),
             ),
+            ...(data.bandSummaries && data.bandSummaries.length > 1
+              ? data.bandSummaries.map((row) =>
+                  h(CardRow, {
+                    key: `band-${row.bandId}`,
+                    row,
+                    total: data.tokens,
+                    currency: data.currency,
+                    partial: row.unpriced.length > 0,
+                    anyPriced: row.anyPriced,
+                    t,
+                  }),
+                )
+              : []),
             h(CardRow, {
               row: data.totalRow,
               total: data.tokens,
@@ -1409,34 +2056,77 @@ window.__ModuleLoader__.load({
 
     // ---------- pricing page (replaces the old compact dialog) ----------
 
-    function draftRow(key, price) {
+    function emptyPriceDraft() {
+      return { input: '', cacheRead: '', output: '' };
+    }
+
+    function draftFromPrice(price) {
+      if (!price) return emptyPriceDraft();
       return {
-        key,
-        input: price ? String(price.input) : '',
-        cacheRead: price ? String(price.cacheRead) : '',
-        output: price ? String(price.output) : '',
+        input: price.input === undefined ? '' : String(price.input),
+        cacheRead: price.cacheRead === undefined ? '' : String(price.cacheRead),
+        output: price.output === undefined ? '' : String(price.output),
       };
+    }
+
+    function clonePriceDraft(row) {
+      return { input: row.input, cacheRead: row.cacheRead, output: row.output };
+    }
+
+    function isEmptyPriceDraft(row) {
+      return [row.input, row.cacheRead, row.output].every((value) => String(value).trim() === '');
     }
 
     function priceOfRow(row) {
-      const values = [row.input, row.cacheRead, row.output];
-      if (values.every((value) => String(value).trim() === '')) return null;
+      if (isEmptyPriceDraft(row)) return null;
+      const price = {};
+      for (const field of PRICE_FIELDS) {
+        const text = String(row[field]).trim();
+        if (text !== '') price[field] = nonNegative(text);
+      }
+      return price;
+    }
+
+    function hasInvalidPriceDraft(row) {
+      return [row.input, row.cacheRead, row.output].some((value) => {
+        const text = String(value).trim();
+        if (text === '') return false;
+        const number = Number(text);
+        return !Number.isFinite(number) || number < 0;
+      });
+    }
+
+    function cloneSchedule(schedule) {
+      if (!schedule) return null;
       return {
-        input: nonNegative(row.input),
-        cacheRead: nonNegative(row.cacheRead),
-        output: nonNegative(row.output),
+        timezone: FIXED_TIMEZONE,
+        holidays: [...(schedule.holidays || [])],
+        bands: (schedule.bands || []).map((band) => ({
+          ...band, days: [...(band.days || [])], windows: [...(band.windows || [])],
+        })),
       };
     }
 
-    function tableOfDraft(rows) {
-      const table = new Map();
-      for (const row of rows) {
-        const key = row.key.trim();
-        if (!key) continue;
-        const price = priceOfRow(row);
-        if (price) table.set(key, price);
-      }
-      return table;
+    function nextBandId(bands) {
+      const used = new Set(bands.map((band) => band.id));
+      let index = bands.length + 1;
+      while (used.has(`b${index}`)) index += 1;
+      return `b${index}`;
+    }
+
+    function newRule(id, presetId, t) {
+      const preset = presetId ? RULE_PRESETS[presetId] : null;
+      return {
+        id,
+        label: presetId === 'peak' ? t('dialog.rulePresetPeak')
+          : presetId === 'offpeak' ? t('dialog.rulePresetOffPeak') : '',
+        weekly: preset ? preset.weekly : false,
+        days: preset ? [...preset.days] : [],
+        windows: preset ? [...preset.windows] : [],
+        windowsText: preset ? preset.windows.join(', ') : '',
+        excludeHolidays: preset ? preset.excludeHolidays : false,
+        enabled: true,
+      };
     }
 
     function routeFromKey(key) {
@@ -1448,50 +2138,409 @@ window.__ModuleLoader__.load({
       return { provider: '', model: key };
     }
 
-    function makeDraft(currentStore, projection) {
-      const rows = [];
-      const seen = new Set();
-      if (projection && Array.isArray(projection.routes)) {
-        const labels = [];
-        for (const pair of projection.routes) {
-          if (!Array.isArray(pair) || !pair[0] || !pair[1]) continue;
-          labels.push(`${pair[0]}/${pair[1]}`);
+    function RuleEditorDialog({
+      modelLabel, band, index, bands, schedule, priceDraft, bandPrices, now, t, onApply, onMove, onClose,
+    }) {
+      const dialogRef = React.useRef(null);
+      const titleId = React.useId();
+      const [draftBand, setDraftBand] = React.useState(() => ({
+        ...band,
+        label: band.label || '',
+        weekly: band.weekly === true,
+        days: [...(band.days || [])],
+        windows: [...(band.windows || [])],
+        windowsText: band.windowsText !== undefined ? band.windowsText : (band.windows || []).join(', '),
+        excludeHolidays: band.excludeHolidays === true,
+        enabled: band.enabled !== false,
+      }));
+      const [holidaysText, setHolidaysText] = React.useState(() => (schedule.holidays || []).join('\n'));
+      const [price, setPrice] = React.useState(() => clonePriceDraft(priceDraft || emptyPriceDraft()));
+      const [error, setError] = React.useState(null);
+
+      React.useEffect(() => {
+        const dialog = dialogRef.current;
+        if (!dialog) return undefined;
+        if (!dialog.open) {
+          try {
+            dialog.showModal();
+          } catch {
+            dialog.setAttribute('open', '');
+          }
         }
-        for (const key of labels.sort()) {
-          if (seen.has(key)) continue;
-          seen.add(key);
-          rows.push(draftRow(key, currentStore.models[key]));
+        return () => {
+          if (dialog.open) {
+            try {
+              dialog.close();
+            } catch {
+              /* already detached */
+            }
+          }
+        };
+      }, []);
+
+      const patchBand = (patch) => {
+        setDraftBand((current) => ({ ...current, ...patch }));
+        setError(null);
+      };
+
+      const applyPreset = (presetId, holidays) => {
+        const preset = RULE_PRESETS[presetId];
+        if (!preset) return;
+        patchBand({
+          label: presetId === 'peak' ? t('dialog.rulePresetPeak') : t('dialog.rulePresetOffPeak'),
+          weekly: preset.weekly,
+          days: [...preset.days],
+          windows: [...preset.windows],
+          windowsText: preset.windows.join(', '),
+          excludeHolidays: preset.excludeHolidays,
+        });
+        if (holidays) {
+          setHolidaysText((current) =>
+            current.trim() === '' ? (DEEPSEEK_PRESET.holidays || []).join('\n') : current);
         }
-      }
-      for (const key of Object.keys(currentStore.models).sort()) {
-        if (key === '*' || seen.has(key)) continue;
-        rows.push(draftRow(key, currentStore.models[key]));
-      }
-      rows.push(draftRow('*', currentStore.models['*']));
-      return { currency: currentStore.currency, rows };
+      };
+
+      const submit = () => {
+        if (hasInvalidPriceDraft(price)) {
+          setError(t('dialog.invalidPrice'));
+          return;
+        }
+        if (draftBand.windows.some((window) => !parseWindow(window))) {
+          setError(t('dialog.invalidWindow'));
+          return;
+        }
+        const holidays = holidaysText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+        if (holidays.some((holiday) => !/^\d{4}-\d{2}-\d{2}(~\d{4}-\d{2}-\d{2})?$/.test(holiday))) {
+          setError(t('dialog.invalidHoliday'));
+          return;
+        }
+        const nextBand = {
+          ...draftBand,
+          label: draftBand.label.trim().slice(0, 24),
+          days: [...draftBand.days].sort((left, right) => left - right),
+        };
+        delete nextBand.windowsText;
+        onApply({ band: nextBand, holidays, price });
+      };
+
+      const validHolidays = holidaysText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+        .filter((holiday) => /^\d{4}-\d{2}-\d{2}(~\d{4}-\d{2}-\d{2})?$/.test(holiday));
+      const previewSchedule = {
+        ...schedule,
+        holidays: validHolidays,
+        bands: bands.map((item) => (item.id === draftBand.id ? draftBand : item)),
+      };
+      const matchedId = bandForTime(previewSchedule, now);
+      const matchedBand = matchedId === 'default'
+        ? null : previewSchedule.bands.find((item) => item.id === matchedId);
+      const matchedLabel = matchedBand
+        ? matchedBand.label || `${t('dialog.ruleName')} ${previewSchedule.bands.indexOf(matchedBand) + 1}`
+        : t('dialog.defaultPrice');
+      const otherBands = bands.filter((item) => item.id !== draftBand.id);
+      const closeOnBackdrop = (event) => {
+        if (event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const outside =
+          event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom;
+        if (outside) onClose();
+      };
+
+      return h(
+        'dialog',
+        {
+          ref: dialogRef,
+          className: 'dsh-token-cost-dialog dsh-token-cost-rule-dialog',
+          'aria-labelledby': titleId,
+          onCancel: (event) => {
+            event.preventDefault();
+            onClose();
+          },
+          onClick: closeOnBackdrop,
+        },
+        h(
+          'div',
+          { className: 'dsh-token-cost-rule-dialog-inner' },
+          h(
+            'div',
+            { className: 'dsh-token-cost-rule-dialog-head' },
+            h('h2', { className: 'dsh-token-cost-rule-dialog-title', id: titleId },
+              t('dialog.editRuleTitle', { model: modelLabel })),
+            h('button', {
+              type: 'button', className: 'dsh-token-cost-close',
+              'aria-label': t('dialog.close'), onClick: onClose,
+            }, '×'),
+          ),
+          h(
+            'div',
+            { className: 'dsh-token-cost-rule-form' },
+            h(
+              'label',
+              { className: 'dsh-token-cost-field' },
+              h('span', null, t('dialog.ruleName')),
+              h('input', {
+                className: 'dsh-token-cost-input dsh-token-cost-rule-name',
+                type: 'text', maxLength: 24, list: 'dsh-cost-rule-modes',
+                value: draftBand.label, placeholder: t('dialog.ruleName'),
+                onChange: (event) => {
+                  const value = event.target.value;
+                  patchBand({ label: value });
+                  if (value === t('dialog.rulePresetPeak')) applyPreset('peak');
+                  else if (value === t('dialog.rulePresetOffPeak')) applyPreset('offpeak');
+                },
+              }),
+              h('datalist', { id: 'dsh-cost-rule-modes' },
+                h('option', { value: t('dialog.rulePresetPeak') }),
+                h('option', { value: t('dialog.rulePresetOffPeak') }),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'dsh-token-cost-rule-form-row' },
+              h('label', null,
+                h('input', {
+                  type: 'checkbox', checked: draftBand.weekly === true,
+                  onChange: (event) => patchBand({
+                    weekly: event.target.checked,
+                    days: event.target.checked && draftBand.days.length === 0
+                      ? [1, 2, 3, 4, 5] : draftBand.days,
+                  }),
+                }),
+                t('dialog.ruleWeekly'),
+              ),
+              draftBand.weekly
+                ? h('div', { className: 'dsh-token-cost-days' },
+                    ...Array.from(t('dialog.daysShort')).map((mark, day) =>
+                      h('button', {
+                        type: 'button', key: day, className: 'dsh-token-cost-day',
+                        'data-on': draftBand.days.includes(day) ? 'true' : 'false',
+                        'aria-label': `${t('dialog.ruleDays')} ${day}`,
+                        onClick: () => patchBand({
+                          days: draftBand.days.includes(day)
+                            ? draftBand.days.filter((item) => item !== day)
+                            : [...draftBand.days, day].sort(),
+                        }),
+                      }, mark),
+                    ),
+                  )
+                : null,
+            ),
+            h(
+              'label',
+              { className: 'dsh-token-cost-field' },
+              h('span', null, t('dialog.ruleWindows')),
+              h('input', {
+                className: 'dsh-token-cost-input dsh-token-cost-rule-windows',
+                type: 'text',
+                value: draftBand.windowsText !== undefined
+                  ? draftBand.windowsText : draftBand.windows.join(', '),
+                placeholder: '09:00-12:00, 14:00-18:00',
+                onChange: (event) => patchBand({
+                  windows: event.target.value.split(',').map((item) => item.trim()).filter(Boolean),
+                  windowsText: event.target.value,
+                }),
+              }),
+            ),
+            h(
+              'div',
+              { className: 'dsh-token-cost-rule-form-row' },
+              h('label', null,
+                h('input', {
+                  type: 'checkbox', checked: draftBand.excludeHolidays === true,
+                  onChange: (event) => patchBand({ excludeHolidays: event.target.checked }),
+                }),
+                t('dialog.ruleSkipHolidays'),
+              ),
+              h('label', null,
+                h('input', {
+                  type: 'checkbox', checked: draftBand.enabled !== false,
+                  onChange: (event) => patchBand({ enabled: event.target.checked }),
+                }),
+                t('dialog.ruleEnabled'),
+              ),
+              h('button', {
+                type: 'button', className: 'dsh-token-cost-button',
+                onClick: () => applyPreset('peak', true),
+              }, t('dialog.applyDeepseek')),
+              h('button', {
+                type: 'button', className: 'dsh-token-cost-mini',
+                disabled: index === 0, 'aria-label': t('dialog.moveUp'), title: t('dialog.moveUp'),
+                onClick: () => onMove(-1),
+              }, '↑'),
+              h('button', {
+                type: 'button', className: 'dsh-token-cost-mini',
+                disabled: index === bands.length - 1,
+                'aria-label': t('dialog.moveDown'), title: t('dialog.moveDown'),
+                onClick: () => onMove(1),
+              }, '↓'),
+            ),
+            h(
+              'label',
+              { className: 'dsh-token-cost-field' },
+              h('span', null, t('dialog.holidays')),
+              h('textarea', {
+                rows: 3,
+                placeholder: '2026-10-01~2026-10-07',
+                value: holidaysText,
+                onChange: (event) => {
+                  setHolidaysText(event.target.value);
+                  setError(null);
+                },
+              }),
+            ),
+            h(
+              'div',
+              { className: 'dsh-token-cost-rule-form-row' },
+              ...['cacheRead', 'input', 'output'].map((field) =>
+                h(
+                  'label',
+                  { className: 'dsh-token-cost-field', key: field },
+                  h('span', null, field === 'input' ? t('dialog.input')
+                    : field === 'cacheRead' ? t('dialog.cachedInput') : t('dialog.output')),
+                  h('input', {
+                    className: 'dsh-token-cost-input', type: 'number',
+                    min: '0', step: 'any', inputMode: 'decimal',
+                    placeholder: t('dialog.defaultPrice'),
+                    value: price[field],
+                    onChange: (event) => {
+                      const value = event.target.value;
+                      setPrice((current) => ({ ...current, [field]: value }));
+                      setError(null);
+                    },
+                  }),
+                ),
+              ),
+              otherBands.length > 0
+                ? h(
+                    'label',
+                    { className: 'dsh-token-cost-field' },
+                    h('span', null, t('dialog.copyFrom')),
+                    h('select', {
+                      className: 'dsh-token-cost-input dsh-token-cost-copy', value: '',
+                      onChange: (event) => {
+                        const source = bands.find((item) => item.id === event.target.value);
+                        setPrice(clonePriceDraft(source && bandPrices[source.id]
+                          ? bandPrices[source.id] : emptyPriceDraft()));
+                        setError(null);
+                      },
+                    },
+                    h('option', { value: '' }, t('dialog.copyFrom')),
+                    ...otherBands.map((item) =>
+                      h('option', { key: item.id, value: item.id },
+                        item.label || `${t('dialog.ruleName')} ${bands.indexOf(item) + 1}`)),
+                    ),
+                  )
+                : null,
+            ),
+            h('div', { className: 'dsh-token-cost-current' },
+              t('dialog.currentRule', { rule: matchedLabel })),
+          ),
+          error ? h('div', { className: 'dsh-token-cost-error', role: 'alert' }, error) : null,
+          h('div', { className: 'dsh-token-cost-rule-dialog-note' }, t('dialog.ruleNote')),
+          h(
+            'div',
+            { className: 'dsh-token-cost-rule-dialog-actions' },
+            h('button', { type: 'button', className: 'dsh-token-cost-button', onClick: onClose },
+              t('dialog.cancel')),
+            h('button', {
+              type: 'button', className: 'dsh-token-cost-button', 'data-primary': 'true',
+              onClick: submit,
+            }, t('dialog.confirm')),
+          ),
+        ),
+      );
     }
 
-    function usageByRouteKey(projection) {
+    function makeDraft(currentStore, projection) {
+      const entries = {};
+      const seen = new Set();
+      const addKey = (key) => {
+        if (seen.has(key)) return;
+        seen.add(key);
+        const stored = currentStore.models[key];
+        const schedule = cloneSchedule(stored && stored.schedule);
+        const bandPrices = {};
+        if (schedule) {
+          for (const band of schedule.bands) {
+            bandPrices[band.id] = draftFromPrice(stored && stored.bandPrices && stored.bandPrices[band.id]);
+          }
+        }
+        entries[key] = { base: draftFromPrice(stored && stored.base), schedule, bandPrices };
+      };
+      if (projection && Array.isArray(projection.routes)) {
+        const keys = [];
+        for (const pair of projection.routes) {
+          if (!Array.isArray(pair) || !pair[0] || !pair[1]) continue;
+          keys.push(`${pair[0]}/${pair[1]}`);
+        }
+        for (const key of keys.sort()) addKey(key);
+      }
+      for (const key of Object.keys(currentStore.models).sort()) addKey(key);
+      addKey('*');
+      return { currency: currentStore.currency, entries };
+    }
+
+    function storeFromDraft(draft) {
+      const models = {};
+      for (const [key, entry] of Object.entries(draft.entries)) {
+        const base = priceOfRow(entry.base);
+        const bandPrices = {};
+        for (const [bandId, row] of Object.entries(entry.bandPrices)) {
+          const price = priceOfRow(row);
+          if (price) bandPrices[bandId] = price;
+        }
+        if (!base && Object.keys(bandPrices).length === 0 && !entry.schedule) continue;
+        models[key] = {
+          base: base || { input: 0, cacheRead: 0, output: 0 },
+          schedule: cloneSchedule(entry.schedule),
+          bandPrices,
+        };
+      }
+      return normalizeStore({
+        version: 3,
+        currency: draft.currency.trim().slice(0, 4) || DEFAULT_CURRENCY,
+        models,
+      });
+    }
+
+    function sumBuckets(left, right) {
+      return {
+        uncachedInputTokens: left.uncachedInputTokens + right.uncachedInputTokens,
+        cacheReadTokens: left.cacheReadTokens + right.cacheReadTokens,
+        cacheWriteTokens: left.cacheWriteTokens + right.cacheWriteTokens,
+        outputTokens: left.outputTokens + right.outputTokens,
+      };
+    }
+
+    /**
+     * Per resolved pricing key, then per matched rule id. The settings page
+     * uses this both for the model row total and for each rule's own line.
+     */
+    function usageByResolved(projection, table) {
       const usage = new Map();
       if (!projection || !Array.isArray(projection.totals)) return usage;
       for (const row of projection.totals) {
         const route = routeAt(projection, row[0]);
-        if (!route.provider || !route.model) continue;
-        const key = `${route.provider}/${route.model}`;
-        const buckets = bucketsFromRow(row, 1);
-        const current = usage.get(key);
-        if (!current) {
-          usage.set(key, buckets);
-          continue;
+        const resolved = resolveEntry(table, route, row[1]);
+        const buckets = bucketsFromRow(row, 2);
+        let bands = usage.get(resolved.key);
+        if (!bands) {
+          bands = new Map();
+          usage.set(resolved.key, bands);
         }
-        usage.set(key, {
-          uncachedInputTokens: current.uncachedInputTokens + buckets.uncachedInputTokens,
-          cacheReadTokens: current.cacheReadTokens + buckets.cacheReadTokens,
-          cacheWriteTokens: current.cacheWriteTokens + buckets.cacheWriteTokens,
-          outputTokens: current.outputTokens + buckets.outputTokens,
-        });
+        const current = bands.get(resolved.bandId);
+        bands.set(resolved.bandId, current ? sumBuckets(current, buckets) : buckets);
       }
       return usage;
+    }
+
+    function totalOfBands(bands) {
+      if (!bands || bands.size === 0) return null;
+      let total = {
+        uncachedInputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0,
+      };
+      for (const buckets of bands.values()) total = sumBuckets(total, buckets);
+      return total;
     }
 
     function PricePage({ projection, currentStore, t, locale, onClose }) {
@@ -1502,13 +2551,30 @@ window.__ModuleLoader__.load({
       const [error, setError] = React.useState(null);
       const dialogRef = React.useRef(null);
       const titleId = React.useId();
-      const usage = React.useMemo(() => usageByRouteKey(projection), [projection]);
-      const table = React.useMemo(() => tableOfDraft(draft.rows), [draft.rows]);
-      const currency = draft.currency.trim() || currentStore.currency;
-      const preview = React.useMemo(
-        () => sessionData(projection, table, t, currency, catalogValue),
-        [projection, table, t, currency, catalogValue],
+      const [now, setNow] = React.useState(() => Date.now());
+      const currency = draft.currency.trim() || DEFAULT_CURRENCY;
+      const [expanded, setExpanded] = React.useState(() => new Set(
+        Object.entries(draft.entries)
+          .filter(([, entry]) => entry.schedule && entry.schedule.bands.length > 0)
+          .map(([key]) => key),
+      ));
+      const [ruleEditor, setRuleEditor] = React.useState(null);
+      const [drag, setDrag] = React.useState(null);
+      const [dragOver, setDragOver] = React.useState(null);
+      const previewPricing = React.useMemo(() => pricingOf(storeFromDraft(draft)), [draft]);
+      const usage = React.useMemo(
+        () => usageByResolved(projection, previewPricing.table),
+        [projection, previewPricing],
       );
+      const preview = React.useMemo(
+        () => sessionData(projection, previewPricing, t, catalogValue),
+        [projection, previewPricing, t, catalogValue],
+      );
+
+      React.useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 30000);
+        return () => clearInterval(timer);
+      }, []);
 
       React.useEffect(() => {
         const dialog = dialogRef.current;
@@ -1536,19 +2602,152 @@ window.__ModuleLoader__.load({
         setError(null);
       };
 
-      const setField = (index, field, value) => {
-        setDraft((current) => ({
-          ...current,
-          rows: current.rows.map((row, rowIndex) => (rowIndex === index ? { ...row, [field]: value } : row)),
-        }));
+      const updateEntry = (key, updater) => {
+        setDraft((current) => {
+          const entry = current.entries[key];
+          if (!entry) return current;
+          const next = updater(entry);
+          if (next === entry) return current;
+          return { ...current, entries: { ...current.entries, [key]: next } };
+        });
         setError(null);
       };
 
-      const removeRow = (index) => {
-        setDraft((current) => ({
-          ...current,
-          rows: current.rows.filter((row, rowIndex) => rowIndex !== index || row.key === '*'),
-        }));
+      const setPriceField = (key, target, field, value) => {
+        updateEntry(key, (entry) => {
+          if (target === 'base') {
+            return { ...entry, base: { ...entry.base, [field]: value } };
+          }
+          return {
+            ...entry,
+            bandPrices: {
+              ...entry.bandPrices,
+              [target]: { ...(entry.bandPrices[target] || emptyPriceDraft()), [field]: value },
+            },
+          };
+        });
+      };
+
+      const addRule = (key, presetId) => {
+        const current = draft.entries[key];
+        const currentSchedule = current && current.schedule;
+        const id = nextBandId(currentSchedule ? currentSchedule.bands : []);
+        updateEntry(key, (entry) => {
+          const schedule = entry.schedule || { timezone: FIXED_TIMEZONE, bands: [], holidays: [] };
+          const band = newRule(id, presetId, t);
+          return {
+            ...entry,
+            schedule: { ...schedule, bands: [...schedule.bands, band] },
+            bandPrices: { ...entry.bandPrices, [id]: emptyPriceDraft() },
+          };
+        });
+        setExpanded((current) => new Set(current).add(key));
+        setRuleEditor({ key, id });
+        setError(null);
+      };
+
+      const removeRule = (key, index) => {
+        updateEntry(key, (entry) => {
+          if (!entry.schedule) return entry;
+          const band = entry.schedule.bands[index];
+          const bands = entry.schedule.bands.filter((_, i) => i !== index);
+          const bandPrices = { ...entry.bandPrices };
+          if (band) delete bandPrices[band.id];
+          return {
+            ...entry,
+            schedule: bands.length > 0 ? { ...entry.schedule, bands } : null,
+            bandPrices,
+          };
+        });
+        setError(null);
+      };
+
+      const moveRule = (key, from, to) => {
+        if (from === to || from < 0 || to < 0) return;
+        updateEntry(key, (entry) => {
+          if (!entry.schedule) return entry;
+          const bands = [...entry.schedule.bands];
+          if (from >= bands.length || to >= bands.length) return entry;
+          const [moved] = bands.splice(from, 1);
+          bands.splice(to, 0, moved);
+          return { ...entry, schedule: { ...entry.schedule, bands } };
+        });
+      };
+
+      const toggleRules = (key) => {
+        setExpanded((current) => {
+          const next = new Set(current);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
+        });
+        setError(null);
+      };
+
+      const applyRuleEdit = (key, id, next) => {
+        updateEntry(key, (entry) => {
+          if (!entry.schedule) return entry;
+          return {
+            ...entry,
+            schedule: {
+              ...entry.schedule,
+              holidays: next.holidays,
+              bands: entry.schedule.bands.map((band) => band.id === id ? next.band : band),
+            },
+            bandPrices: { ...entry.bandPrices, [id]: next.price },
+          };
+        });
+        setRuleEditor(null);
+        setError(null);
+      };
+
+      const onRuleDragStart = (event, key, id) => {
+        setDrag({ key, id });
+        try {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', id);
+        } catch {
+          /* drag payload is optional */
+        }
+      };
+
+      const onRuleDragOver = (event, key, id) => {
+        if (!drag || drag.key !== key || drag.id === id) return;
+        event.preventDefault();
+        setDragOver({ key, id });
+      };
+
+      const onRuleDrop = (event, key, index) => {
+        event.preventDefault();
+        if (drag && drag.key === key) {
+          const entry = draft.entries[key];
+          const from = entry && entry.schedule
+            ? entry.schedule.bands.findIndex((band) => band.id === drag.id) : -1;
+          moveRule(key, from, index);
+        }
+        setDrag(null);
+        setDragOver(null);
+      };
+
+      const onRuleDragEnd = () => {
+        setDrag(null);
+        setDragOver(null);
+      };
+
+      const removeRow = (key) => {
+        if (key === '*') return;
+        setDraft((current) => {
+          const entries = { ...current.entries };
+          delete entries[key];
+          return { ...current, entries };
+        });
+        setExpanded((current) => {
+          if (!current.has(key)) return current;
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        });
+        if (ruleEditor && ruleEditor.key === key) setRuleEditor(null);
         setError(null);
       };
 
@@ -1558,54 +2757,60 @@ window.__ModuleLoader__.load({
           setError(t('dialog.invalidKey'));
           return;
         }
-        if (draft.rows.some((row) => row.key === key)) {
+        if (draft.entries[key]) {
           setError(t('dialog.duplicate'));
           return;
         }
-        setDraft((current) => {
-          const rows = current.rows.filter((row) => row.key !== '*');
-          rows.push(draftRow(key, currentStore.models[key]));
-          const fallback = current.rows.find((row) => row.key === '*') || draftRow('*', currentStore.models['*']);
-          rows.push(fallback);
-          return { ...current, rows };
-        });
+        const stored = currentStore.models[key];
+        const schedule = cloneSchedule(stored && stored.schedule);
+        const bandPrices = {};
+        if (schedule) {
+          for (const band of schedule.bands) {
+            bandPrices[band.id] = draftFromPrice(stored.bandPrices && stored.bandPrices[band.id]);
+          }
+        }
+        setDraft((current) => ({
+          ...current,
+          entries: { ...current.entries, [key]: { base: draftFromPrice(stored && stored.base), schedule, bandPrices } },
+        }));
         setNewKey('');
         setError(null);
       };
 
       const reset = () => {
-        setDraft((current) => ({
-          ...current,
-          rows: current.rows.map((row) => ({ ...row, input: '', cacheRead: '', output: '' })),
-        }));
+        setDraft((current) => {
+          const entries = {};
+          for (const [key, entry] of Object.entries(current.entries)) {
+            entries[key] = {
+              ...entry, base: emptyPriceDraft(), schedule: null, bandPrices: {},
+            };
+          }
+          return { ...current, entries };
+        });
+        setExpanded(new Set());
+        setRuleEditor(null);
         setError(null);
       };
 
       const save = () => {
-        const models = {};
-        for (const row of draft.rows) {
-          const key = row.key.trim();
-          if (!key) continue;
-          const values = [row.input, row.cacheRead, row.output];
-          const invalid = values.some((value) => {
-            const text = String(value).trim();
-            if (text === '') return false;
-            const number = Number(text);
-            return !Number.isFinite(number) || number < 0;
-          });
-          if (invalid) {
+        for (const entry of Object.values(draft.entries)) {
+          const prices = [entry.base, ...Object.values(entry.bandPrices)];
+          if (prices.some((row) => hasInvalidPriceDraft(row))) {
             setError(t('dialog.invalidPrice'));
             return;
           }
-          const price = priceOfRow(row);
-          if (!price) continue;
-          models[key] = price;
+          if (entry.schedule) {
+            if (entry.schedule.bands.some((band) => band.windows.some((w) => !parseWindow(w)))) {
+              setError(t('dialog.invalidWindow'));
+              return;
+            }
+            if (entry.schedule.holidays.some((h) => !/^\d{4}-\d{2}-\d{2}(~\d{4}-\d{2}-\d{2})?$/.test(h))) {
+              setError(t('dialog.invalidHoliday'));
+              return;
+            }
+          }
         }
-        saveStore({
-          version: 2,
-          currency: draft.currency.trim().slice(0, 4) || DEFAULT_CURRENCY,
-          models,
-        });
+        saveStore(storeFromDraft(draft));
         onClose();
       };
 
@@ -1620,7 +2825,7 @@ window.__ModuleLoader__.load({
         if (outside) onClose();
       };
 
-      const cellInput = (index, field, label) =>
+      const cellInput = (key, field, label) =>
         h('input', {
           className: 'dsh-token-cost-input dsh-token-cost-cell',
           type: 'number',
@@ -1628,59 +2833,222 @@ window.__ModuleLoader__.load({
           step: 'any',
           inputMode: 'decimal',
           'aria-label': label,
-          value: draft.rows[index][field],
-          onChange: (event) => setField(index, field, event.target.value),
+          value: draft.entries[key].base[field],
+          onChange: (event) => setPriceField(key, 'base', field, event.target.value),
         });
 
-      const rows = draft.rows.map((row, index) => {
-        const route = routeFromKey(row.key);
-        const price = resolvePrice(table, route).price;
-        const buckets = usage.get(row.key);
-        const cost = buckets && price ? costOfBuckets(buckets, price) : null;
+      const bandCellInput = (key, bandId, field, label) =>
+        h('input', {
+          className: 'dsh-token-cost-input dsh-token-cost-cell',
+          type: 'number',
+          min: '0',
+          step: 'any',
+          inputMode: 'decimal',
+          'aria-label': label,
+          value: (draft.entries[key].bandPrices[bandId] || emptyPriceDraft())[field],
+          onChange: (event) => setPriceField(key, bandId, field, event.target.value),
+        });
+
+      const rulePanel = (key, entry) => {
+        const schedule = entry.schedule;
+        const shadowed = shadowedRuleIds(schedule);
+        const keyUsage = usage.get(key);
+        const pricedEntry = previewPricing.table.get(key);
+        return h(
+          'div',
+          { className: 'dsh-token-cost-row-detail' },
+          h(
+            'div',
+            { className: 'dsh-token-cost-rules' },
+            ...schedule.bands.map((band, index) => {
+              const bands = schedule.bands;
+              const dragging = drag && drag.key === key && drag.id === band.id;
+              const dragOverHere = dragOver && dragOver.key === key && dragOver.id === band.id;
+              const title = band.label || `${t('dialog.ruleName')} ${index + 1}`;
+              const conditions = ruleConditionsText(band, t);
+              const bandUsage = keyUsage && keyUsage.get(band.id);
+              const ruleCost = bandUsage && pricedEntry
+                ? costOfBuckets(bandUsage, priceForBand(pricedEntry, band.id)) : null;
+              const ruleUsageText = bandUsage
+                ? `${compactTokens(totalTokens(bandUsage), TABLE_M_TOKEN_DECIMALS)} · ${
+                    ruleCost === null ? '—' : formatCurrencyAmount(ruleCost, currency)}`
+                : '—';
+              return h(
+                'div',
+                {
+                  key: band.id,
+                  className: 'dsh-token-cost-rule',
+                  'data-enabled': band.enabled === false ? 'false' : 'true',
+                  'data-dragging': dragging ? 'true' : 'false',
+                  'data-drag-over': dragOverHere ? 'true' : 'false',
+                  onDragOver: (event) => onRuleDragOver(event, key, band.id),
+                  onDrop: (event) => onRuleDrop(event, key, index),
+                },
+                h(
+                  'div',
+                  { className: 'dsh-token-cost-rule-summary' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dsh-token-cost-rule-summary-btn',
+                      title: `${t('dialog.editRule')}：${title} · ${conditions}`,
+                      onClick: () => setRuleEditor({ key, id: band.id }),
+                    },
+                    h('span', { className: 'dsh-token-cost-priority' }, String(index + 1)),
+                    h('span', { className: 'dsh-token-cost-rule-title' }, title),
+                    h('span', { className: 'dsh-token-cost-rule-desc' }, ` · ${conditions}`),
+                  ),
+                  h('span', { className: 'dsh-token-cost-rule-controls' },
+                    h('button', {
+                      type: 'button', className: 'dsh-token-cost-rule-edit',
+                      onClick: () => setRuleEditor({ key, id: band.id }),
+                    }, t('dialog.edit')),
+                    h('button', {
+                      type: 'button', className: 'dsh-token-cost-mini',
+                      'aria-label': t('dialog.ruleRemove'), title: t('dialog.ruleRemove'),
+                      onClick: () => removeRule(key, index),
+                    }, '×'),
+                  ),
+                  h('span', {
+                    className: 'dsh-token-cost-drag',
+                    draggable: true,
+                    title: t('dialog.dragRule'),
+                    'aria-label': t('dialog.dragRule'),
+                    onDragStart: (event) => onRuleDragStart(event, key, band.id),
+                    onDragEnd: onRuleDragEnd,
+                  }, '≡'),
+                ),
+                h('div', { className: 'dsh-token-cost-row dsh-token-cost-rule-prices' },
+                  h('span', { 'aria-hidden': true }),
+                  bandCellInput(key, band.id, 'cacheRead', `${t('dialog.rulePrices')} ${t('dialog.cachedInput')}`),
+                  bandCellInput(key, band.id, 'input', `${t('dialog.rulePrices')} ${t('dialog.input')}`),
+                  bandCellInput(key, band.id, 'output', `${t('dialog.rulePrices')} ${t('dialog.output')}`),
+                  h('span', { className: 'dsh-token-cost-usage' }, ruleUsageText),
+                  h('span', null),
+                  h('span', { 'aria-hidden': true }),
+                ),
+                shadowed.has(band.id)
+                  ? h('div', { className: 'dsh-token-cost-rule-warning' }, t('dialog.ruleShadowed'))
+                  : null,
+              );
+            }),
+          ),
+        );
+      };
+
+      const entryKeys = Object.keys(draft.entries).sort((left, right) => {
+        if (left === '*') return 1;
+        if (right === '*') return -1;
+        return left < right ? -1 : left > right ? 1 : 0;
+      });
+      const rows = entryKeys.map((key) => {
+        const entry = draft.entries[key];
+        const keyUsage = usage.get(key);
+        const pricedEntry = previewPricing.table.get(key);
+        const buckets = totalOfBands(keyUsage);
+        let cost = null;
+        if (keyUsage && pricedEntry) {
+          cost = 0;
+          for (const [bandId, bandBuckets] of keyUsage) {
+            cost += costOfBuckets(bandBuckets, priceForBand(pricedEntry, bandId));
+          }
+        }
         const usageText = buckets
           ? `${compactTokens(totalTokens(buckets), TABLE_M_TOKEN_DECIMALS)} · ${cost === null ? '—' : formatCurrencyAmount(cost, currency)}`
           : '—';
-        const isDefault = row.key === '*';
+        const isDefault = key === '*';
+        const isExpanded = expanded.has(key) && Boolean(entry.schedule);
         return h(
-          'div',
-          { className: 'dsh-token-cost-row', key: row.key },
+          React.Fragment,
+          { key },
           h(
             'span',
-            { className: 'dsh-token-cost-model', title: row.key },
-            isDefault ? t('dialog.default') : keyLabel(row.key, t, catalogValue),
+            { className: 'dsh-token-cost-row' },
+            h(
+              'span',
+              { className: 'dsh-token-cost-model', title: key },
+              isDefault ? t('dialog.default') : keyLabel(key, t, catalogValue),
+            ),
+            cellInput(key, 'cacheRead', `${key} ${t('dialog.cachedInput')}`),
+            cellInput(key, 'input', `${key} ${t('dialog.input')}`),
+            cellInput(key, 'output', `${key} ${t('dialog.output')}`),
+            h('span', { className: 'dsh-token-cost-usage' }, usageText),
+            h('span', { className: 'dsh-token-cost-rule-controls' },
+              h('button', {
+                type: 'button',
+                className: 'dsh-token-cost-button dsh-token-cost-band-toggle',
+                'aria-label': t('dialog.addRule'), title: t('dialog.addRule'),
+                onClick: () => addRule(key),
+              }, '+'),
+              entry.schedule
+                ? h('button', {
+                    type: 'button', className: 'dsh-token-cost-mini',
+                    'aria-label': t('dialog.rules'), title: t('dialog.rules'),
+                    'aria-expanded': isExpanded,
+                    onClick: () => toggleRules(key),
+                  }, isExpanded ? '▴' : '▾')
+                : null,
+            ),
+            isDefault
+              ? h('span', null)
+              : h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-token-cost-remove',
+                    'aria-label': t('dialog.remove'),
+                    title: t('dialog.remove'),
+                    onClick: () => removeRow(key),
+                  },
+                  '×',
+                ),
           ),
-          cellInput(index, 'cacheRead', `${row.key} ${t('dialog.cachedInput')}`),
-          cellInput(index, 'input', `${row.key} ${t('dialog.input')}`),
-          cellInput(index, 'output', `${row.key} ${t('dialog.output')}`),
-          h('span', { className: 'dsh-token-cost-usage' }, usageText),
-          isDefault
-            ? h('span', null)
-            : h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'dsh-token-cost-remove',
-                  'aria-label': t('dialog.remove'),
-                  title: t('dialog.remove'),
-                  onClick: () => removeRow(index),
-                },
-                '×',
-              ),
+          isExpanded
+            ? rulePanel(key, entry)
+            : null,
         );
       });
 
+      const editorEntry = ruleEditor ? draft.entries[ruleEditor.key] : null;
+      const editorSchedule = editorEntry && editorEntry.schedule;
+      const editorIndex = editorSchedule && ruleEditor
+        ? editorSchedule.bands.findIndex((band) => band.id === ruleEditor.id) : -1;
+      const editorBand = editorIndex >= 0 ? editorSchedule.bands[editorIndex] : null;
+      const ruleEditorElement = editorBand
+        ? h(RuleEditorDialog, {
+            key: `${ruleEditor.key}\u0001${ruleEditor.id}`,
+            modelLabel: ruleEditor.key === '*' ? t('dialog.default')
+              : keyLabel(ruleEditor.key, t, catalogValue),
+            band: editorBand,
+            index: editorIndex,
+            bands: editorSchedule.bands,
+            schedule: editorSchedule,
+            priceDraft: editorEntry.bandPrices[ruleEditor.id] || emptyPriceDraft(),
+            bandPrices: editorEntry.bandPrices,
+            now,
+            t,
+            onApply: (next) => applyRuleEdit(ruleEditor.key, ruleEditor.id, next),
+            onMove: (delta) => moveRule(ruleEditor.key, editorIndex, editorIndex + delta),
+            onClose: () => setRuleEditor(null),
+          })
+        : null;
+
       return h(
-        'dialog',
-        {
-          ref: dialogRef,
-          className: 'dsh-token-cost-dialog',
-          'aria-labelledby': titleId,
-          onCancel: (event) => {
-            event.preventDefault();
-            onClose();
+        React.Fragment,
+        null,
+        h(
+          'dialog',
+          {
+            ref: dialogRef,
+            className: 'dsh-token-cost-dialog',
+            'aria-labelledby': titleId,
+            onCancel: (event) => {
+              event.preventDefault();
+              onClose();
+            },
+            onClick: closeOnBackdrop,
           },
-          onClick: closeOnBackdrop,
-        },
         h(
           'div',
           { className: 'dsh-token-cost-inner' },
@@ -1737,6 +3105,7 @@ window.__ModuleLoader__.load({
                 h('span', null, t('dialog.input')),
                 h('span', null, t('dialog.output')),
                 h('span', null, t('dialog.usage')),
+                h('span', null, t('dialog.rules')),
                 h('span', null),
               ),
               rows,
@@ -1797,11 +3166,21 @@ window.__ModuleLoader__.load({
                       ? '—'
                       : `${formatCurrencyAmount(preview.totalRow.unit, currency)}/M`
                   }`,
-                  preview.unpriced.length > 0
-                    ? ` · ${t('table.unpriced', { models: preview.unpriced.join(', ') })}`
-                    : '',
-                )
-              : null,
+                   preview.unpriced.length > 0
+                     ? ` · ${t('table.unpriced', { models: preview.unpriced.join(', ') })}`
+                     : '',
+                 )
+                  : null,
+              preview && preview.bandSummaries && preview.bandSummaries.length > 1
+                ? h(
+                    'div',
+                    { className: 'dsh-token-cost-preview-meta' },
+                    preview.bandSummaries.map((band) =>
+                      `${band.label} ${formatCurrencyAmount(band.cost === null ? 0 : band.cost, currency)}`
+                        + `（${compactTokens(band.total)}）${band.cost === null ? ' ' + t('pill.unpriced') : ''}`,
+                    ).join(' · '),
+                  )
+                : null,
           ),
           error ? h('div', { className: 'dsh-token-cost-error' }, error) : null,
           h(
@@ -1824,6 +3203,8 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
+        ),
+        ruleEditorElement,
       );
     }
 
@@ -1838,12 +3219,12 @@ window.__ModuleLoader__.load({
       const [pos, setPos] = React.useState(null);
       const anchorRef = React.useRef(null);
       const cardRef = React.useRef(null);
-      const table = priceTableOf(currentStore);
+      const pricing = React.useMemo(() => pricingOf(currentStore), [currentStore]);
       const scopeKind = scope.kind;
       const scopeTurn = scope.turn;
       const data = React.useMemo(
-        () => buildData(projection, scope, usage, route, table, t, currentStore.currency, catalogValue),
-        [projection, scopeKind, scopeTurn, usage, route, table, t, currentStore.currency, catalogValue],
+        () => buildData(projection, scope, usage, route, pricing, t, catalogValue),
+        [projection, scopeKind, scopeTurn, usage, route, pricing, t, catalogValue],
       );
 
       const computePos = () => {
@@ -1947,6 +3328,7 @@ window.__ModuleLoader__.load({
       const summary = subagentText
         ? `${baseSummary} ${t('pill.subagentsA11y', { value: subagentText })}`
         : baseSummary;
+      const pricingNote = hasSchedule(currentStore) ? ` ${t('pill.bandPricing')}` : '';
       const title = variant === 'turn' ? t('popover.turn', { turn: scopeTurn }) : t('popover.session');
       const card =
         createPortal && pos
@@ -1992,7 +3374,7 @@ window.__ModuleLoader__.load({
               ref: anchorRef,
               type: 'button',
               className: 'dsh-token-cost-pill',
-              'aria-label': summary,
+              'aria-label': `${summary}${pricingNote}`,
               'aria-expanded': open,
               onClick: toggle,
             },
@@ -2143,8 +3525,7 @@ window.__ModuleLoader__.load({
             entries,
             projectionsBySession,
             sessionsById,
-            priceTableOf(currentStore),
-            currentStore.currency,
+            pricingOf(currentStore),
             catalogValue,
             t,
             childProjections,

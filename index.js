@@ -8,20 +8,28 @@
  * stored on the Host.
  *
  * Wire value (whole current value, pushed on change):
- *   routes: [provider, model][]                        interned route table
- *   turns:  [turn, routeId, input, cacheRead, cacheWrite, output][]
- *   totals: [routeId, input, cacheRead, cacheWrite, output][]
+ *   routes: [provider, model][]                               interned route table
+ *   turns:  [turn, routeId, billedAt, input, cacheRead, cacheWrite, output][]
+ *   totals: [routeId, billedAt, input, cacheRead, cacheWrite, output][]
  *
  * `input` excludes cache reads and cache writes, matching the token meter's
  * provider-reported buckets. A route the log never identified stays `['', '']`
  * and is priced by the Client's `*` default.
+ *
+ * `billedAt` is Unix epoch milliseconds of the request that billed the row:
+ * the matching `step/start` event's time (updated by `llm/retry-started`),
+ * otherwise the usage event's time, otherwise 0. `request/header` is emitted
+ * only when the request shape changes, not per request, so it cannot carry
+ * the time. The Client maps `billedAt` to a pricing band; the Host never
+ * interprets a band or price. Rows are keyed by (turn, route, billedAt) so a
+ * retry that crosses a band boundary remains a separate billed attempt.
  *
  * Events below the Session's `inheritedEventCount` are fork-seeded history and
  * are ignored, so a forked child's totals contain only its own billed attempts.
  */
 
 const KEY = 'tokenCost'
-const STATE_VERSION = 2
+const STATE_VERSION = 4
 const ZERO = [0, 0, 0, 0]
 const UNKNOWN_ROUTE = ['', '']
 const viewCache = new WeakMap()
@@ -29,6 +37,11 @@ const viewCache = new WeakMap()
 /** Accept only safe non-negative integer counts. */
 function count(value) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+}
+
+/** Non-negative integer epoch milliseconds; 0 marks an unknown time. */
+function timeOf(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0
 }
 
 /** An optional provider counter: absent means zero, malformed means unsafe. */
@@ -90,19 +103,63 @@ function sameBuckets(left, right) {
   return left[0] === right[0] && left[1] === right[1] && left[2] === right[2] && left[3] === right[3]
 }
 
-/** Apply one signed bucket row to a route-keyed map, dropping empty rows. */
-function shift(target, routeId, buckets, sign) {
-  if (routeId < 0 || !buckets) return
-  const id = String(routeId)
-  const current = target[id] || ZERO
+/** Apply one signed bucket row to a keyed bucket map, dropping empty rows. */
+function shiftKeyed(target, key, buckets, sign) {
+  if (key === undefined || !buckets) return target
+  const current = target[key] || ZERO
   const next = [
     Math.max(0, current[0] + sign * buckets[0]),
     Math.max(0, current[1] + sign * buckets[1]),
     Math.max(0, current[2] + sign * buckets[2]),
     Math.max(0, current[3] + sign * buckets[3]),
   ]
-  if (next[0] === 0 && next[1] === 0 && next[2] === 0 && next[3] === 0) delete target[id]
-  else target[id] = next
+  if (sameBuckets(next, ZERO)) {
+    if (!(key in target)) return target
+    const copy = { ...target }
+    delete copy[key]
+    return copy
+  }
+  if (sameBuckets(current, next)) return target
+  return { ...target, [key]: next }
+}
+
+/** Shift a route-keyed map of time-keyed bucket rows (state.totals). */
+function shiftTotals(totals, routeId, time, buckets, sign) {
+  if (routeId < 0 || !buckets) return totals
+  const routeKey = String(routeId)
+  const existing = totals[routeKey] || {}
+  const inner = shiftKeyed(existing, String(time), buckets, sign)
+  if (inner === existing) return totals
+  if (Object.keys(inner).length === 0) {
+    const next = { ...totals }
+    delete next[routeKey]
+    return next
+  }
+  return { ...totals, [routeKey]: inner }
+}
+
+/** Shift a turn → route → time bucket tree (state.turns). */
+function shiftTurns(turns, turn, routeId, time, buckets, sign) {
+  if (routeId < 0 || !buckets) return turns
+  const turnKey = String(turn)
+  const routeKey = String(routeId)
+  const row = turns[turnKey] || {}
+  const existing = row[routeKey] || {}
+  const inner = shiftKeyed(existing, String(time), buckets, sign)
+  if (inner === existing) return turns
+  let nextRow = row
+  if (Object.keys(inner).length === 0) {
+    nextRow = { ...row }
+    delete nextRow[routeKey]
+  } else {
+    nextRow = { ...row, [routeKey]: inner }
+  }
+  if (Object.keys(nextRow).length === 0) {
+    const next = { ...turns }
+    delete next[turnKey]
+    return next
+  }
+  return { ...turns, [turnKey]: nextRow }
 }
 
 /**
@@ -124,10 +181,32 @@ function fold(state, event) {
     if (state.route[0] === next[0] && state.route[1] === next[1]) return state
     return { ...state, route: next }
   }
+  if (event.type === 'step/start') {
+    if (!Number.isSafeInteger(data.turn) || !Number.isSafeInteger(data.step)) return state
+    const next = { turn: data.turn, step: data.step, time: timeOf(event.time) }
+    const current = state.step
+    if (current && current.turn === next.turn && current.step === next.step && current.time === next.time) {
+      return state
+    }
+    return { ...state, step: next }
+  }
+  if (event.type === 'step/end') {
+    const current = state.step
+    if (!current || current.turn !== data.turn || current.step !== data.step) return state
+    return { ...state, step: null }
+  }
   if (event.type === 'llm/retry-started') {
     const slot = state.slot
-    if (!slot || slot.turn !== data.turn || slot.step !== data.step) return state
-    return { ...state, slot: null }
+    const current = state.step
+    const sameStep = current && current.turn === data.turn && current.step === data.step
+    if ((!slot || slot.turn !== data.turn || slot.step !== data.step) && !sameStep) return state
+    return {
+      ...state,
+      slot: null,
+      step: Number.isSafeInteger(data.turn) && Number.isSafeInteger(data.step)
+        ? { turn: data.turn, step: data.step, time: timeOf(event.time) }
+        : state.step,
+    }
   }
   if (event.type !== 'assistant/message' && event.type !== 'assistant/attempt') return state
   if (!Number.isSafeInteger(data.turn) || !Number.isSafeInteger(data.step)) return state
@@ -151,29 +230,33 @@ function fold(state, event) {
   const turn = data.turn
   const step = data.step
   const slot = state.slot
-  const previous = slot !== null && slot.turn === turn && slot.step === step ? slot : null
+  // The step opened this request; a usage event without a matching open step
+  // falls back to its own time (0 if malformed).
+  const stepTime = state.step && state.step.turn === turn && state.step.step === step
+    ? state.step.time : 0
+  const time = stepTime || timeOf(event.time)
+  const previous = slot !== null && slot.turn === turn && slot.step === step && slot.time === time
+    ? slot
+    : null
   if (previous !== null && previous.routeId === routeId && sameBuckets(previous.buckets, buckets)) {
     return state
   }
 
-  const totals = { ...state.totals }
-  if (previous !== null) shift(totals, previous.routeId, previous.buckets, -1)
-  shift(totals, routeId, buckets, 1)
+  let totals = state.totals
+  if (previous !== null) totals = shiftTotals(totals, previous.routeId, previous.time, previous.buckets, -1)
+  totals = shiftTotals(totals, routeId, time, buckets, 1)
 
-  const turnKey = String(turn)
-  const turnRow = { ...(state.turns[turnKey] || {}) }
-  if (previous !== null) shift(turnRow, previous.routeId, previous.buckets, -1)
-  shift(turnRow, routeId, buckets, 1)
-  const turns = { ...state.turns }
-  if (Object.keys(turnRow).length === 0) delete turns[turnKey]
-  else turns[turnKey] = turnRow
+  let turns = state.turns
+  if (previous !== null) turns = shiftTurns(turns, turn, previous.routeId, previous.time, previous.buckets, -1)
+  turns = shiftTurns(turns, turn, routeId, time, buckets, 1)
 
   return {
     routes,
     route: state.route,
     turns,
     totals,
-    slot: { turn, step, routeId, buckets },
+    slot: { turn, step, routeId, time, buckets },
+    step: state.step,
     floor: state.floor,
   }
 }
@@ -190,13 +273,23 @@ function viewOf(state) {
   for (const turnKey of Object.keys(state.turns).sort(byNumber)) {
     const row = state.turns[turnKey]
     for (const routeKey of Object.keys(row).sort(byNumber)) {
-      const buckets = row[routeKey]
-      turns.push([Number(turnKey), Number(routeKey), buckets[0], buckets[1], buckets[2], buckets[3]])
+      const times = row[routeKey]
+      for (const timeKey of Object.keys(times).sort(byNumber)) {
+        const buckets = times[timeKey]
+        turns.push([
+          Number(turnKey), Number(routeKey), Number(timeKey),
+          buckets[0], buckets[1], buckets[2], buckets[3],
+        ])
+      }
     }
   }
-  const totals = Object.keys(state.totals)
-    .sort(byNumber)
-    .map((routeKey) => [Number(routeKey), ...state.totals[routeKey]])
+  const totals = []
+  for (const routeKey of Object.keys(state.totals).sort(byNumber)) {
+    const times = state.totals[routeKey]
+    for (const timeKey of Object.keys(times).sort(byNumber)) {
+      totals.push([Number(routeKey), Number(timeKey), ...times[timeKey]])
+    }
+  }
   const value = { routes: state.routes, turns, totals }
   viewCache.set(state, value)
   return value
@@ -212,9 +305,30 @@ function isRoute(value) {
     && value.every((member) => typeof member === 'string')
 }
 
-function isRowMap(value) {
+/** Map with numeric string keys whose values are bucket rows. */
+function isTimeMap(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  for (const row of Object.values(value)) if (!isBuckets(row)) return false
+  for (const [key, row] of Object.entries(value)) {
+    if (!/^\d+$/.test(key) || !isBuckets(row)) return false
+  }
+  return true
+}
+
+/** Map with numeric string keys whose values are time-keyed bucket maps. */
+function isRouteMap(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  for (const [key, row] of Object.entries(value)) {
+    if (!/^\d+$/.test(key) || !isTimeMap(row)) return false
+  }
+  return true
+}
+
+/** Map of turn keys to route-keyed time maps. */
+function isTurns(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  for (const [key, row] of Object.entries(value)) {
+    if (!/^\d+$/.test(key) || !isRouteMap(row)) return false
+  }
   return true
 }
 
@@ -233,17 +347,24 @@ const stateSchema = {
     }
     if (!isRoute(value.route)) throw new TypeError('tokenCost: state.route must be a route pair')
     if (!value.turns || typeof value.turns !== 'object' || Array.isArray(value.turns)
-      || !Object.values(value.turns).every(isRowMap)) {
-      throw new TypeError('tokenCost: state.turns must map turns to route rows')
+      || !isTurns(value.turns)) {
+      throw new TypeError('tokenCost: state.turns must map turns to routes to times')
     }
-    if (!isRowMap(value.totals)) throw new TypeError('tokenCost: state.totals must map routes to buckets')
+    if (!isRouteMap(value.totals)) throw new TypeError('tokenCost: state.totals must map routes to times')
+    if (value.step !== null) {
+      const step = value.step
+      if (!step || typeof step !== 'object' || !Number.isSafeInteger(step.turn)
+        || !Number.isSafeInteger(step.step) || !Number.isSafeInteger(step.time) || step.time < 0) {
+        throw new TypeError('tokenCost: state.step must be an open step or null')
+      }
+    }
     if (value.floor !== undefined && (!Number.isSafeInteger(value.floor) || value.floor < 0)) {
       throw new TypeError('tokenCost: state.floor must be a non-negative integer')
     }
     const slot = value.slot
     if (slot !== null) {
       if (!slot || typeof slot !== 'object' || !Number.isSafeInteger(slot.turn) || !Number.isSafeInteger(slot.step)
-        || !Number.isSafeInteger(slot.routeId) || !isBuckets(slot.buckets)) {
+        || !Number.isSafeInteger(slot.routeId) || !Number.isSafeInteger(slot.time) || !isBuckets(slot.buckets)) {
         throw new TypeError('tokenCost: state.slot must be a closed attempt sample')
       }
     }
@@ -261,13 +382,15 @@ const viewSchema = {
       throw new TypeError('tokenCost: view.routes must be route pairs')
     }
     if (!Array.isArray(value.turns) || !value.turns.every((row) =>
-      Array.isArray(row) && row.length === 6
-      && Number.isSafeInteger(row[0]) && Number.isSafeInteger(row[1]) && isBuckets(row.slice(2)))) {
+      Array.isArray(row) && row.length === 7
+      && Number.isSafeInteger(row[0]) && Number.isSafeInteger(row[1]) && Number.isSafeInteger(row[2])
+      && row[2] >= 0 && isBuckets(row.slice(3)))) {
       throw new TypeError('tokenCost: view.turns must be turn rows')
     }
     if (!Array.isArray(value.totals) || !value.totals.every((row) =>
-      Array.isArray(row) && row.length === 5
-      && Number.isSafeInteger(row[0]) && isBuckets(row.slice(1)))) {
+      Array.isArray(row) && row.length === 6
+      && Number.isSafeInteger(row[0]) && Number.isSafeInteger(row[1]) && row[1] >= 0
+      && isBuckets(row.slice(2)))) {
       throw new TypeError('tokenCost: view.totals must be route totals')
     }
     return value
@@ -285,6 +408,7 @@ export const tokenCostProjection = {
     turns: {},
     totals: {},
     slot: null,
+    step: null,
     floor: Number.isSafeInteger(inheritedEventCount) && inheritedEventCount >= 0 ? inheritedEventCount : 0,
   }),
   apply: fold,
