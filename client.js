@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({
       'pill.unpriced': 'Unpriced',
       'pill.summary': 'Session: {tokens}, {hit}, {amount}, {unit}. Click for details and price settings.',
       'pill.summaryTurn': 'This turn: {tokens}, {hit}, {amount}, {unit}. Click for details and price settings.',
+      'pill.autoReview': 'Includes auto-review calls.',
       'pill.subagents': 'Subagents {count} · {tokens} · {amount}',
       'pill.subagentsA11y': 'Subagents: {value}',
       'popover.session': 'This session',
@@ -42,6 +43,8 @@ window.__ModuleLoader__.load({
       'table.total': 'Total usage',
       'table.unpriced': 'Not priced: {models}',
       'table.allModels': 'all models',
+      'table.autoReview': 'Auto-review',
+      'table.autoReviewNote': 'Each call is priced by its actual model and time rule, then summed',
       'detail.subagents': 'Subagents ({count})',
       'detail.turns': '{count} turns',
       'detail.subtotal': 'Subagent subtotal',
@@ -130,6 +133,7 @@ window.__ModuleLoader__.load({
       'pill.unpriced': '未定价',
       'pill.summary': '本次会话：{tokens}，{hit}，{amount}，{unit}。点击查看详情与设置单价。',
       'pill.summaryTurn': '本轮：{tokens}，{hit}，{amount}，{unit}。点击查看详情与设置单价。',
+      'pill.autoReview': '包含自动审查调用。',
       'pill.subagents': '子代理 {count} · {tokens} · {amount}',
       'pill.subagentsA11y': '子代理：{value}',
       'popover.session': '本次会话',
@@ -145,6 +149,8 @@ window.__ModuleLoader__.load({
       'table.total': '总消耗',
       'table.unpriced': '未定价：{models}',
       'table.allModels': '全部模型',
+      'table.autoReview': '自动审查',
+      'table.autoReviewNote': '按每次实际模型与时段规则分别计价后汇总',
       'detail.subagents': '子代理（{count}）',
       'detail.turns': '{count} 轮',
       'detail.subtotal': '子代理小计',
@@ -305,7 +311,7 @@ window.__ModuleLoader__.load({
 .dsh-token-cost-card-table { min-width: 660px; }
 .dsh-token-cost-card-row {
   display: grid;
-  grid-template-columns: minmax(96px, 1fr) repeat(3, minmax(118px, 1fr)) minmax(66px, auto) minmax(78px, auto);
+  grid-template-columns: minmax(96px, 1fr) repeat(3, minmax(118px, 1fr)) minmax(66px, auto) minmax(78px, auto) 12px;
   gap: 4px 8px;
   align-items: baseline;
   padding: 3px 0;
@@ -328,6 +334,23 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-primary);
   font-weight: 600;
 }
+.dsh-token-cost-card-row-review {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dsh-token-cost-card-row-review:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-token-cost-card-row-review:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+.dsh-token-cost-card-row-review .dsh-token-cost-card-model { font-weight: 600; }
+.dsh-token-cost-review-chevron { color: var(--dsw-alias-label-tertiary); font-size: 10px; text-align: center; }
+.dsh-token-cost-card-row-review-child .dsh-token-cost-card-model { padding-left: 14px; }
 .dsh-token-cost-share { display: block; text-align: right; white-space: nowrap; }
 .dsh-token-cost-share-int {
   display: inline-block;
@@ -964,7 +987,10 @@ window.__ModuleLoader__.load({
     }
 
     function projectionHasRows(projection) {
-      return Boolean(projection && Array.isArray(projection.totals) && projection.totals.length > 0);
+      return Boolean(projection && (
+        (Array.isArray(projection.totals) && projection.totals.length > 0)
+        || (Array.isArray(projection.reviews) && projection.reviews.length > 0)
+      ));
     }
 
     function setChildProjection(id, projection) {
@@ -1319,6 +1345,22 @@ window.__ModuleLoader__.load({
       return entries;
     }
 
+    function reviewEntries(projection) {
+      const entries = [];
+      if (!projection || !Array.isArray(projection.reviews)) return entries;
+      for (const row of projection.reviews) {
+        if (!Array.isArray(row) || row.length < 7) continue;
+        entries.push({ turn: row[0], routeId: row[1], billedAt: row[2], buckets: bucketsFromRow(row, 3) });
+      }
+      return entries;
+    }
+
+    function reviewEntriesInScope(projection, scope) {
+      const entries = reviewEntries(projection);
+      if (scope.kind === 'session') return entries;
+      return entries.filter((entry) => entry.turn === scope.turn);
+    }
+
     function routeAt(projection, routeId) {
       const pair = projection && Array.isArray(projection.routes) ? projection.routes[routeId] : undefined;
       return Array.isArray(pair) ? { provider: pair[0] || '', model: pair[1] || '' } : { provider: '', model: '' };
@@ -1527,26 +1569,19 @@ window.__ModuleLoader__.load({
       map.set(key, current);
     }
 
-    /** Rows from the Host projection, one per provider/model route and band. */
-    function rowsFromProjection(projection, scope, pricing, t, catalogValue) {
+    /** One row per provider/model route and pricing band for the given entries. */
+    function rowsFromEntries(projection, entries, pricing, t, catalogValue) {
       const map = new Map();
-      const collect = (entries) => {
-        for (const entry of entries) {
-          const route = routeAt(projection, entry.routeId);
-          const resolved = resolveEntry(pricing.table, route, entry.billedAt);
-          const bandLabel = bandLabelOf(resolved.schedule, resolved.bandId);
-          addAggregate(map, `${entry.routeId}|${resolved.bandId}`, entry.routeId, {
-            bandId: resolved.bandId,
-            bandGroup: resolved.bandId === 'default' ? 'default' : `${resolved.key}|${resolved.bandId}`,
-            bandLabel,
-            price: resolved.price,
-          }, entry.buckets);
-        }
-      };
-      if (scope.kind === 'session') {
-        collect(totalEntries(projection));
-      } else {
-        collect(turnEntries(projection, scope.turn));
+      for (const entry of entries) {
+        const route = routeAt(projection, entry.routeId);
+        const resolved = resolveEntry(pricing.table, route, entry.billedAt);
+        const bandLabel = bandLabelOf(resolved.schedule, resolved.bandId);
+        addAggregate(map, `${entry.routeId}|${resolved.bandId}`, entry.routeId, {
+          bandId: resolved.bandId,
+          bandGroup: resolved.bandId === 'default' ? 'default' : `${resolved.key}|${resolved.bandId}`,
+          bandLabel,
+          price: resolved.price,
+        }, entry.buckets);
       }
       const rows = [];
       for (const agg of map.values()) {
@@ -1575,6 +1610,7 @@ window.__ModuleLoader__.load({
           label: agg.bandLabel
             ? `${modelLabel(route, t, catalogValue)} · ${agg.bandLabel}`
             : modelLabel(route, t, catalogValue),
+          routeId: agg.routeId,
           bandId: agg.bandId,
           bandGroup: agg.bandGroup,
           bandLabel: agg.bandLabel,
@@ -1586,6 +1622,14 @@ window.__ModuleLoader__.load({
         });
       }
       return rows;
+    }
+
+    /** Dialogue rows from the Host projection, one per provider/model route and band. */
+    function rowsFromProjection(projection, scope, pricing, t, catalogValue) {
+      const entries = scope.kind === 'session'
+        ? totalEntries(projection)
+        : turnEntries(projection, scope.turn);
+      return rowsFromEntries(projection, entries, pricing, t, catalogValue);
     }
 
     /** Fallback row when the Host projection has no rows for this scope. */
@@ -1620,21 +1664,95 @@ window.__ModuleLoader__.load({
       ];
     }
 
-    function summarizeRows(rows, t, currency, pricing) {
-      const sorted = [...rows].sort((left, right) => {
-        const a = left.cost;
-        const b = right.cost;
-        if (a === null && b !== null) return 1;
-        if (a !== null && b === null) return -1;
-        if (a !== null && b !== null && a !== b) return b - a;
-        return right.total - left.total;
+    function compareRows(left, right) {
+      const a = left.cost;
+      const b = right.cost;
+      if (a === null && b !== null) return 1;
+      if (a !== null && b === null) return -1;
+      if (a !== null && b !== null && a !== b) return b - a;
+      return right.total - left.total;
+    }
+
+    /**
+     * Auto-review total plus one child per actual provider/model route. The
+     * route children combine that model's pricing bands into a single amount;
+     * the band rows are kept separately for subtotals.
+     */
+    function reviewDataOf(projection, bandRows, t, catalogValue) {
+      if (!Array.isArray(bandRows) || bandRows.length === 0) return null;
+      const createAcc = (routeId) => ({
+        routeId,
+        buckets: { cacheRead: 0, input: 0, output: 0, cacheWrite: 0 },
+        total: 0,
+        cost: 0,
+        pricedCount: 0,
+        unpricedCount: 0,
       });
+      const addRow = (acc, row) => {
+        acc.buckets.cacheRead += row.buckets.cacheRead;
+        acc.buckets.input += row.buckets.input;
+        acc.buckets.output += row.buckets.output;
+        acc.buckets.cacheWrite += row.buckets.cacheWrite || 0;
+        acc.total += row.total;
+        if (row.cost === null) acc.unpricedCount += 1;
+        else {
+          acc.cost += row.cost;
+          acc.pricedCount += 1;
+        }
+      };
+      const finish = (acc, label, key) => {
+        const anyPriced = acc.pricedCount > 0;
+        const anyUnpriced = acc.unpricedCount > 0;
+        const cost = anyPriced ? acc.cost : null;
+        return {
+          key,
+          routeId: acc.routeId,
+          label,
+          buckets: acc.buckets,
+          total: acc.total,
+          cost,
+          unit: cost === null ? null : effectiveUnitPrice(acc.total, cost),
+          priced: anyPriced && !anyUnpriced,
+          partial: anyPriced && anyUnpriced,
+          anyPriced,
+          anyUnpriced,
+        };
+      };
+      const summaryAcc = createAcc(undefined);
+      const byRoute = new Map();
+      for (const row of bandRows) {
+        addRow(summaryAcc, row);
+        let acc = byRoute.get(row.routeId);
+        if (!acc) {
+          acc = createAcc(row.routeId);
+          byRoute.set(row.routeId, acc);
+        }
+        addRow(acc, row);
+      }
+      const summary = finish(summaryAcc, t('table.autoReview'), 'auto-review');
+      const children = [...byRoute.values()]
+        .map((acc) => {
+          const child = finish(
+            acc,
+            modelLabel(routeAt(projection, acc.routeId), t, catalogValue),
+            `auto-review-${acc.routeId}`,
+          );
+          child.isReviewChild = true;
+          return child;
+        })
+        .sort(compareRows);
+      return { summary, children, anyPriced: summary.anyPriced, anyUnpriced: summary.anyUnpriced };
+    }
+
+    function summarizeRows(rows, t, currency, pricing, extraRows, review) {
+      const sorted = [...rows].sort(compareRows);
+      const extra = Array.isArray(extraRows) ? extraRows : [];
       const buckets = { cacheRead: 0, input: 0, output: 0, cacheWrite: 0 };
       let tokens = 0;
       let amount = 0;
       let pricedCount = 0;
       const unpriced = [];
-      for (const row of sorted) {
+      for (const row of [...sorted, ...extra]) {
         buckets.cacheRead += row.buckets.cacheRead;
         buckets.input += row.buckets.input;
         buckets.output += row.buckets.output;
@@ -1655,7 +1773,7 @@ window.__ModuleLoader__.load({
         isTotal: true,
       };
       const bandMap = new Map();
-      for (const row of rows) {
+      for (const row of [...rows, ...extra]) {
         const group = row.bandGroup || 'default';
         const sub = bandMap.get(group) || {
           bandId: group, bandLabel: row.bandLabel || null, tokens: 0, amount: 0, pricedCount: 0,
@@ -1698,6 +1816,7 @@ window.__ModuleLoader__.load({
         unpriced,
         currency,
         anyPriced: pricedCount > 0,
+        review: review || null,
       };
     }
 
@@ -1708,14 +1827,21 @@ window.__ModuleLoader__.load({
       const rows = hasProjectionRows
         ? rowsFromProjection(projection, scope, pricing, t, catalogValue)
         : rowsFromFallback(usage, route, pricing, t, catalogValue);
-      if (rows.length === 0) return null;
-      return summarizeRows(rows, t, pricing.currency, pricing);
+      const reviewBandRows = projection
+        ? rowsFromEntries(projection, reviewEntriesInScope(projection, scope), pricing, t, catalogValue)
+        : [];
+      const review = projection ? reviewDataOf(projection, reviewBandRows, t, catalogValue) : null;
+      if (rows.length === 0 && !review) return null;
+      return summarizeRows(rows, t, pricing.currency, pricing, reviewBandRows, review);
     }
 
     function sessionData(projection, pricing, t, catalogValue) {
       if (!projection) return null;
       const rows = rowsFromProjection(projection, { kind: 'session' }, pricing, t, catalogValue);
-      return rows.length ? summarizeRows(rows, t, pricing.currency, pricing) : null;
+      const reviewBandRows = rowsFromEntries(projection, reviewEntries(projection), pricing, t, catalogValue);
+      const review = reviewDataOf(projection, reviewBandRows, t, catalogValue);
+      if (rows.length === 0 && !review) return null;
+      return summarizeRows(rows, t, pricing.currency, pricing, reviewBandRows, review);
     }
 
     // ---------- subagent rollup ----------
@@ -1835,21 +1961,27 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function rowAmountText(row, currency, partial, anyPriced) {
+      if (row.cost === null || (row.isTotal && !anyPriced)) return '—';
+      const approx = row.partial || (partial && (row.isTotal || row.isBand));
+      return `${approx ? '≈' : ''}${formatCurrencyAmount(row.cost, currency)}`;
+    }
+
+    function rowUnitText(row, currency, anyPriced) {
+      if (row.unit === null || (row.isTotal && !anyPriced)) return '—';
+      return `${formatCurrencyAmount(row.unit, currency)}/M`;
+    }
+
     function CardRow({ row, total, currency, partial, anyPriced, t }) {
-      const amount =
-        row.cost === null || (row.isTotal && !anyPriced)
-          ? '—'
-          : `${partial && (row.isTotal || row.isBand) ? '≈' : ''}${formatCurrencyAmount(row.cost, currency)}`;
-      const unit =
-        row.unit === null || (row.isTotal && !anyPriced)
-          ? '—'
-          : `${formatCurrencyAmount(row.unit, currency)}/M`;
+      const amount = rowAmountText(row, currency, partial, anyPriced);
+      const unit = rowUnitText(row, currency, anyPriced);
       return h(
         'div',
         {
           className: 'dsh-token-cost-card-row'
             + (row.isTotal ? ' dsh-token-cost-card-row-total' : '')
-            + (row.isBand ? ' dsh-token-cost-card-row-band' : ''),
+            + (row.isBand ? ' dsh-token-cost-card-row-band' : '')
+            + (row.isReviewChild ? ' dsh-token-cost-card-row-review-child' : ''),
         },
         h('span', { className: 'dsh-token-cost-card-model', title: row.label }, row.label),
         h(TokenShare, { value: row.buckets.cacheRead, total }),
@@ -1857,6 +1989,49 @@ window.__ModuleLoader__.load({
         h(TokenShare, { value: row.buckets.output, total }),
         h('span', { className: 'dsh-token-cost-card-num' }, amount),
         h('span', { className: 'dsh-token-cost-card-num' }, unit),
+      );
+    }
+
+    /** One collapsed category row; expanding shows review usage per model. */
+    function ReviewSection({ review, currency, t, shareTotal }) {
+      const [expanded, setExpanded] = React.useState(false);
+      if (!review) return null;
+      const summary = review.summary;
+      const tokenBase = Number.isFinite(shareTotal) ? shareTotal : summary.total;
+      const amount = rowAmountText(summary, currency, summary.partial, summary.anyPriced);
+      const unit = rowUnitText(summary, currency, summary.anyPriced);
+      return h(
+        React.Fragment,
+        null,
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'dsh-token-cost-card-row dsh-token-cost-card-row-review',
+            'aria-expanded': expanded,
+            title: t('table.autoReviewNote'),
+            onClick: () => setExpanded((value) => !value),
+          },
+          h('span', { className: 'dsh-token-cost-card-model' }, summary.label),
+          h(TokenShare, { value: summary.buckets.cacheRead, total: tokenBase }),
+          h(TokenShare, { value: summary.buckets.input, total: tokenBase }),
+          h(TokenShare, { value: summary.buckets.output, total: tokenBase }),
+          h('span', { className: 'dsh-token-cost-card-num' }, amount),
+          h('span', { className: 'dsh-token-cost-card-num' }, unit),
+          h('span', { className: 'dsh-token-cost-review-chevron', 'aria-hidden': true }, expanded ? '▾' : '▸'),
+        ),
+        expanded
+          ? review.children.map((row) =>
+              h(CardRow, {
+                key: row.key,
+                row,
+                total: Number.isFinite(shareTotal) ? shareTotal : row.total,
+                currency,
+                partial: row.partial,
+                anyPriced: row.anyPriced,
+                t,
+              }))
+          : null,
       );
     }
 
@@ -1945,6 +2120,14 @@ window.__ModuleLoader__.load({
                       t,
                     }),
                   ),
+                  child.data.review
+                    ? h(ReviewSection, {
+                        review: child.data.review,
+                        currency: child.data.currency,
+                        t,
+                        shareTotal: child.data.tokens,
+                      })
+                    : null,
                   h(CardRow, {
                     row: child.data.totalRow,
                     total: child.data.tokens,
@@ -2020,6 +2203,9 @@ window.__ModuleLoader__.load({
                   }),
                 )
               : []),
+            data.review
+              ? h(ReviewSection, { review: data.review, currency: data.currency, t })
+              : null,
             h(CardRow, {
               row: data.totalRow,
               total: data.tokens,
@@ -2518,11 +2704,10 @@ window.__ModuleLoader__.load({
      */
     function usageByResolved(projection, table) {
       const usage = new Map();
-      if (!projection || !Array.isArray(projection.totals)) return usage;
-      for (const row of projection.totals) {
-        const route = routeAt(projection, row[0]);
-        const resolved = resolveEntry(table, route, row[1]);
-        const buckets = bucketsFromRow(row, 2);
+      if (!projection) return usage;
+      const add = (routeId, billedAt, buckets) => {
+        const route = routeAt(projection, routeId);
+        const resolved = resolveEntry(table, route, billedAt);
         let bands = usage.get(resolved.key);
         if (!bands) {
           bands = new Map();
@@ -2530,6 +2715,12 @@ window.__ModuleLoader__.load({
         }
         const current = bands.get(resolved.bandId);
         bands.set(resolved.bandId, current ? sumBuckets(current, buckets) : buckets);
+      };
+      if (Array.isArray(projection.totals)) {
+        for (const row of projection.totals) add(row[0], row[1], bucketsFromRow(row, 2));
+      }
+      if (Array.isArray(projection.reviews)) {
+        for (const row of projection.reviews) add(row[1], row[2], bucketsFromRow(row, 3));
       }
       return usage;
     }
@@ -3329,6 +3520,7 @@ window.__ModuleLoader__.load({
         ? `${baseSummary} ${t('pill.subagentsA11y', { value: subagentText })}`
         : baseSummary;
       const pricingNote = hasSchedule(currentStore) ? ` ${t('pill.bandPricing')}` : '';
+      const reviewNote = data.review ? ` ${t('pill.autoReview')}` : '';
       const title = variant === 'turn' ? t('popover.turn', { turn: scopeTurn }) : t('popover.session');
       const card =
         createPortal && pos
@@ -3374,7 +3566,7 @@ window.__ModuleLoader__.load({
               ref: anchorRef,
               type: 'button',
               className: 'dsh-token-cost-pill',
-              'aria-label': `${summary}${pricingNote}`,
+              'aria-label': `${summary}${pricingNote}${reviewNote}`,
               'aria-expanded': open,
               onClick: toggle,
             },

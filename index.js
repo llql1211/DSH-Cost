@@ -11,6 +11,7 @@
  *   routes: [provider, model][]                               interned route table
  *   turns:  [turn, routeId, billedAt, input, cacheRead, cacheWrite, output][]
  *   totals: [routeId, billedAt, input, cacheRead, cacheWrite, output][]
+ *   reviews: [turn, routeId, billedAt, input, cacheRead, cacheWrite, output][]
  *
  * `input` excludes cache reads and cache writes, matching the token meter's
  * provider-reported buckets. A route the log never identified stays `['', '']`
@@ -26,10 +27,19 @@
  *
  * Events below the Session's `inheritedEventCount` are fork-seeded history and
  * are ignored, so a forked child's totals contain only its own billed attempts.
+ *
+ * Automatic-review calls are billed through the LLM runtime without producing
+ * an assistant message. The Host listens to `llm/stream` for `auto-review`
+ * requests and appends a `plugin:token-cost/auto-review` record with the actual
+ * route and request time. `reviews` is separate from `totals` so the Client
+ * can show one aggregate review row without folding it into model dialogue
+ * rows. A review with no open step keeps `turn = -1`: it belongs to the
+ * session but to no turn.
  */
 
 const KEY = 'tokenCost'
-const STATE_VERSION = 4
+const STATE_VERSION = 5
+const REVIEW_RECORD = 'plugin:token-cost/auto-review'
 const ZERO = [0, 0, 0, 0]
 const UNKNOWN_ROUTE = ['', '']
 const viewCache = new WeakMap()
@@ -61,6 +71,25 @@ function bucketsOf(usage) {
     return undefined
   }
   return [input, cacheRead, cacheWrite, output]
+}
+
+/** Validated payload of one auto-review plugin record, or undefined. */
+function reviewOf(data) {
+  if (!data || typeof data !== 'object') return undefined
+  const input = count(data.input)
+  const output = count(data.output)
+  const cacheRead = optionalCount(data.cacheRead)
+  const cacheWrite = optionalCount(data.cacheWrite)
+  if (input === undefined || output === undefined || cacheRead === undefined || cacheWrite === undefined) {
+    return undefined
+  }
+  const turn = Number.isSafeInteger(data.turn) && data.turn >= -1 ? data.turn : -1
+  return {
+    turn,
+    route: routeOf(data.provider, data.model),
+    billedAt: timeOf(data.billedAt),
+    buckets: [input, cacheRead, cacheWrite, output],
+  }
 }
 
 /** The last `usage` chunk of one durable attempt stream, mirroring the meter. */
@@ -173,6 +202,19 @@ function fold(state, event) {
   // Fork children replay the parent's completed-turn prefix in their own log;
   // only events at or past the inherited cut belong to this Session.
   if (Number.isSafeInteger(event.seq) && event.seq < state.floor) return state
+  if (event.type === REVIEW_RECORD) {
+    const review = reviewOf(data)
+    if (review === undefined) return state
+    let routeId = routeIndex(state.routes, review.route)
+    let routes = state.routes
+    if (routeId < 0) {
+      routeId = state.routes.length
+      routes = [...state.routes, review.route]
+    }
+    const reviews = shiftTurns(state.reviews || {}, review.turn, routeId, review.billedAt, review.buckets, 1)
+    if (routes === state.routes && reviews === state.reviews) return state
+    return { ...state, routes, reviews }
+  }
   if (event.type === 'request/header') {
     const header = data.header
     const config = header && header.config
@@ -255,6 +297,7 @@ function fold(state, event) {
     route: state.route,
     turns,
     totals,
+    reviews: state.reviews,
     slot: { turn, step, routeId, time, buckets },
     step: state.step,
     floor: state.floor,
@@ -290,7 +333,22 @@ function viewOf(state) {
       totals.push([Number(routeKey), Number(timeKey), ...times[timeKey]])
     }
   }
-  const value = { routes: state.routes, turns, totals }
+  const reviews = []
+  const reviewTurns = state.reviews || {}
+  for (const turnKey of Object.keys(reviewTurns).sort(byNumber)) {
+    const row = reviewTurns[turnKey]
+    for (const routeKey of Object.keys(row).sort(byNumber)) {
+      const times = row[routeKey]
+      for (const timeKey of Object.keys(times).sort(byNumber)) {
+        const buckets = times[timeKey]
+        reviews.push([
+          Number(turnKey), Number(routeKey), Number(timeKey),
+          buckets[0], buckets[1], buckets[2], buckets[3],
+        ])
+      }
+    }
+  }
+  const value = { routes: state.routes, turns, totals, reviews }
   viewCache.set(state, value)
   return value
 }
@@ -332,6 +390,15 @@ function isTurns(value) {
   return true
 }
 
+/** Map of turn keys to route-keyed time maps; -1 is the unknown-turn bucket. */
+function isReviews(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  for (const [key, row] of Object.entries(value)) {
+    if (!/^-?\d+$/.test(key) || !isRouteMap(row)) return false
+  }
+  return true
+}
+
 /**
  * State schema. The projection registry only calls `parse`; this unit owns its
  * state shape, so the check validates the persisted checkpoint row directly
@@ -351,6 +418,9 @@ const stateSchema = {
       throw new TypeError('tokenCost: state.turns must map turns to routes to times')
     }
     if (!isRouteMap(value.totals)) throw new TypeError('tokenCost: state.totals must map routes to times')
+    if (!isReviews(value.reviews)) {
+      throw new TypeError('tokenCost: state.reviews must map turns to routes to times')
+    }
     if (value.step !== null) {
       const step = value.step
       if (!step || typeof step !== 'object' || !Number.isSafeInteger(step.turn)
@@ -393,6 +463,14 @@ const viewSchema = {
       && isBuckets(row.slice(2)))) {
       throw new TypeError('tokenCost: view.totals must be route totals')
     }
+    if (!Array.isArray(value.reviews) || !value.reviews.every((row) =>
+      Array.isArray(row) && row.length === 7
+      && Number.isSafeInteger(row[0]) && row[0] >= -1
+      && Number.isSafeInteger(row[1]) && row[1] >= 0
+      && Number.isSafeInteger(row[2]) && row[2] >= 0
+      && isBuckets(row.slice(3)))) {
+      throw new TypeError('tokenCost: view.reviews must be review rows')
+    }
     return value
   },
 }
@@ -407,6 +485,7 @@ export const tokenCostProjection = {
     route: UNKNOWN_ROUTE,
     turns: {},
     totals: {},
+    reviews: {},
     slot: null,
     step: null,
     floor: Number.isSafeInteger(inheritedEventCount) && inheritedEventCount >= 0 ? inheritedEventCount : 0,
@@ -415,7 +494,7 @@ export const tokenCostProjection = {
   wire: { viewSchema, view: viewOf, summary: false },
 }
 
-export const inject = ['sessionProjections']
+export const inject = ['sessionProjections', 'sessions', 'llm']
 
 /**
  * Register the unit. The mounting fiber releases it on unload; returning the
@@ -424,5 +503,68 @@ export const inject = ['sessionProjections']
  * @param ctx - owning plugin context.
  */
 export async function apply(ctx) {
-  await ctx.sessionProjections.register(tokenCostProjection)
+  const projection = await ctx.sessionProjections.register(tokenCostProjection)
+  let appendPluginRecord
+  try {
+    ;({ appendPluginRecord } = await import('@deepseek-ai/dsh-session-store'))
+  } catch (error) {
+    ctx.logger?.warn?.(`[token-cost] auto-review capture disabled: ${error?.message || error}`)
+  }
+  if (typeof appendPluginRecord !== 'function') return
+  ctx.on('llm/stream', (options, next) => {
+    if (!options || options.purpose !== 'auto-review') return next()
+    const sessionId = options.sessionId
+    if (typeof sessionId !== 'string' || sessionId === '') return next()
+    const session = ctx.sessions.get(sessionId)
+    if (!session) return next()
+    const provider = typeof options.provider === 'string' ? options.provider : ''
+    const model = typeof options.model === 'string' ? options.model : ''
+    return (async function* () {
+      let turn = -1
+      let step = -1
+      let billedAt = 0
+      let lastUsage
+      let sawUsage = false
+      try {
+        const state = projection.stateOf(session)
+        if (state && state.step) {
+          turn = state.step.turn
+          step = state.step.step
+        }
+      } catch {
+        /* fall back to session-level review attribution */
+      }
+      // This is the request time, not the step's start: a long step can cross
+      // a pricing-band boundary while the review request starts in the next one.
+      billedAt = Date.now()
+      try {
+        for await (const chunk of next()) {
+          if (chunk && chunk.type === 'usage') {
+            lastUsage = chunk.usage
+            sawUsage = true
+          }
+          yield chunk
+        }
+      } finally {
+        const buckets = sawUsage ? bucketsOf(lastUsage) : undefined
+        if (buckets !== undefined) {
+          try {
+            appendPluginRecord(session, REVIEW_RECORD, {
+              turn,
+              step,
+              provider,
+              model,
+              billedAt,
+              input: buckets[0],
+              cacheRead: buckets[1],
+              cacheWrite: buckets[2],
+              output: buckets[3],
+            })
+          } catch (error) {
+            ctx.logger?.warn?.(`[token-cost] auto-review record failed: ${error?.message || error}`)
+          }
+        }
+      }
+    })()
+  })
 }

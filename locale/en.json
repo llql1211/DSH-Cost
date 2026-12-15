@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Token cost",
-    "description": "Estimates per-model token cost from host-side per-turn usage and browser-stored unit prices."
+    "description": "Estimates per-model token cost from host-side usage, including automatic-review calls, and browser-stored unit prices."
   }
 }
