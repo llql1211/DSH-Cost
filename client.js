@@ -313,7 +313,7 @@ window.__ModuleLoader__.load({
 .dsh-token-cost-card-table { min-width: 740px; }
 .dsh-token-cost-card-row {
   display: grid;
-  grid-template-columns: minmax(96px, 1fr) repeat(3, minmax(118px, 1fr)) minmax(70px, auto) minmax(66px, auto) minmax(78px, auto) 12px;
+  grid-template-columns: minmax(96px, 1fr) repeat(3, minmax(118px, 1fr)) minmax(48px, max-content) minmax(46px, max-content) minmax(56px, max-content) 12px;
   gap: 4px 8px;
   align-items: baseline;
   padding: 3px 0;
@@ -328,6 +328,7 @@ window.__ModuleLoader__.load({
   padding-bottom: 2px;
   text-align: center;
 }
+.dsh-token-cost-card-row-head > span { text-align: center; }
 .dsh-token-cost-card-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .dsh-token-cost-card-row-total {
   margin-top: 4px;
