@@ -38,6 +38,7 @@ window.__ModuleLoader__.load({
       'table.cacheInput': 'Cached input',
       'table.input': 'Input',
       'table.output': 'Output',
+      'table.totalTokens': 'Total tokens',
       'table.amount': 'Amount',
       'table.unit': 'Avg price',
       'table.total': 'Total usage',
@@ -144,6 +145,7 @@ window.__ModuleLoader__.load({
       'table.cacheInput': '缓存输入',
       'table.input': '输入',
       'table.output': '输出',
+      'table.totalTokens': '总 token',
       'table.amount': '金额',
       'table.unit': '均价',
       'table.total': '总消耗',
@@ -308,10 +310,10 @@ window.__ModuleLoader__.load({
 }
 .dsh-token-cost-card-head svg { width: 15px; height: 15px; }
 .dsh-token-cost-card-scroll { overflow: auto; max-height: 320px; }
-.dsh-token-cost-card-table { min-width: 660px; }
+.dsh-token-cost-card-table { min-width: 740px; }
 .dsh-token-cost-card-row {
   display: grid;
-  grid-template-columns: minmax(96px, 1fr) repeat(3, minmax(118px, 1fr)) minmax(66px, auto) minmax(78px, auto) 12px;
+  grid-template-columns: minmax(96px, 1fr) repeat(3, minmax(118px, 1fr)) minmax(70px, auto) minmax(66px, auto) minmax(78px, auto) 12px;
   gap: 4px 8px;
   align-items: baseline;
   padding: 3px 0;
@@ -2047,6 +2049,7 @@ window.__ModuleLoader__.load({
         h(TokenShare, { value: row.buckets.cacheRead, total }),
         h(TokenShare, { value: row.buckets.input, total }),
         h(TokenShare, { value: row.buckets.output, total }),
+        h('span', { className: 'dsh-token-cost-card-num' }, compactTokens(row.total, TABLE_M_TOKEN_DECIMALS)),
         h('span', { className: 'dsh-token-cost-card-num' }, amount),
         h('span', { className: 'dsh-token-cost-card-num' }, unit),
       );
@@ -2076,6 +2079,7 @@ window.__ModuleLoader__.load({
           h(TokenShare, { value: summary.buckets.cacheRead, total: tokenBase }),
           h(TokenShare, { value: summary.buckets.input, total: tokenBase }),
           h(TokenShare, { value: summary.buckets.output, total: tokenBase }),
+          h('span', { className: 'dsh-token-cost-card-num' }, compactTokens(summary.total, TABLE_M_TOKEN_DECIMALS)),
           h('span', { className: 'dsh-token-cost-card-num' }, amount),
           h('span', { className: 'dsh-token-cost-card-num' }, unit),
           h('span', { className: 'dsh-token-cost-review-chevron', 'aria-hidden': true }, expanded ? '▾' : '▸'),
@@ -2236,6 +2240,7 @@ window.__ModuleLoader__.load({
               h('span', null, t('table.cacheInput')),
               h('span', null, t('table.input')),
               h('span', null, t('table.output')),
+              h('span', null, t('table.totalTokens')),
               h('span', null, t('table.amount')),
               h('span', null, t('table.unit')),
             ),
@@ -3468,7 +3473,8 @@ window.__ModuleLoader__.load({
       const computePos = () => {
         const rect = anchorRef.current && anchorRef.current.getBoundingClientRect();
         if (!rect) return null;
-        const width = Math.min(740, window.innerWidth - 24);
+        // 740px table min-width + 14px × 2 padding + 0.5px × 2 border.
+        const width = Math.min(770, window.innerWidth - 24);
         const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
         const maxHeight = Math.min(360, Math.max(140, rect.top - 24));
         // Keep the card inside the viewport even if the anchor is scrolled past

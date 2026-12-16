@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [未发布]
 
+### Added
+
+- 明细表在「输出」与「金额」之间增加「总 token」列，显示该行缓存输入、输入、输出三列之和；弹窗宽度上限相应提高到 770px，避免新增列触发横向滚动条。
+
 ### Changed
 
 - 药丸的缓存命中率在高于 99% 时保留 1 位小数，非全命中时仍不会四舍五入为 100%。
