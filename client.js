@@ -1494,13 +1494,19 @@ window.__ModuleLoader__.load({
       return String(count);
     }
 
-    /** Whole-percent cache hit; never rounds a partial hit up to 100. */
+    /**
+     * Whole-percent cache hit below 99%; above 99% keep one decimal so a
+     * near-full hit stays distinguishable. A partial hit never rounds to 100.
+     */
     function hitPercent(cacheReadTokens, promptTokens) {
       if (!(promptTokens > 0)) return null;
       const percent = (cacheReadTokens / promptTokens) * 100;
-      const rounded = Math.round(percent);
-      if (rounded >= 100 && cacheReadTokens < promptTokens) return '99.9';
-      return String(rounded);
+      if (cacheReadTokens >= promptTokens) return '100';
+      if (percent > 99) {
+        const text = percent.toFixed(1);
+        return text === '100.0' ? '99.9' : text;
+      }
+      return String(Math.round(percent));
     }
 
     function effectiveUnitPrice(tokens, amount) {

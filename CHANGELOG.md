@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [未发布]
 
+### Changed
+
+- 药丸的缓存命中率在高于 99% 时保留 1 位小数，非全命中时仍不会四舍五入为 100%。
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
