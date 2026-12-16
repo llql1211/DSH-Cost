@@ -542,8 +542,6 @@ window.__ModuleLoader__.load({
 .dsh-token-cost-button[data-primary="true"]:hover { background: var(--dsw-alias-button-info-hover); filter: none; }
 .dsh-token-cost-button[data-reset="true"] { margin-right: auto; background: transparent; color: var(--dsw-alias-label-tertiary); }
 .dsh-token-cost-button[data-reset="true"]:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
-.dsh-token-cost-card-row-band { color: var(--dsw-alias-label-secondary); }
-
 /* Legacy band controls (kept while the inline-rule stylesheet below overrides them) */
 .dsh-token-cost-mode { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0 2px; }
 .dsh-token-cost-mode label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -1812,7 +1810,6 @@ window.__ModuleLoader__.load({
             unit: sub.tokens > 0 && sub.pricedCount > 0 ? (sub.amount / sub.tokens) * 1e6 : null,
             unpriced: sub.unpriced,
             anyPriced: sub.pricedCount > 0,
-            isBand: true,
           };
         });
       return {
@@ -1971,7 +1968,7 @@ window.__ModuleLoader__.load({
 
     function rowAmountText(row, currency, partial, anyPriced) {
       if (row.cost === null || (row.isTotal && !anyPriced)) return '—';
-      const approx = row.partial || (partial && (row.isTotal || row.isBand));
+      const approx = row.partial || (partial && row.isTotal);
       return `${approx ? '≈' : ''}${formatCurrencyAmount(row.cost, currency)}`;
     }
 
@@ -1988,7 +1985,6 @@ window.__ModuleLoader__.load({
         {
           className: 'dsh-token-cost-card-row'
             + (row.isTotal ? ' dsh-token-cost-card-row-total' : '')
-            + (row.isBand ? ' dsh-token-cost-card-row-band' : '')
             + (row.isReviewChild ? ' dsh-token-cost-card-row-review-child' : ''),
         },
         h('span', { className: 'dsh-token-cost-card-model', title: row.label }, row.label),
@@ -2198,19 +2194,6 @@ window.__ModuleLoader__.load({
                 t,
               }),
             ),
-            ...(data.bandSummaries && data.bandSummaries.length > 1
-              ? data.bandSummaries.map((row) =>
-                  h(CardRow, {
-                    key: `band-${row.bandId}`,
-                    row,
-                    total: data.tokens,
-                    currency: data.currency,
-                    partial: row.unpriced.length > 0,
-                    anyPriced: row.anyPriced,
-                    t,
-                  }),
-                )
-              : []),
             data.review
               ? h(ReviewSection, { review: data.review, currency: data.currency, t })
               : null,

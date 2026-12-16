@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 ### Changed
 
 - 药丸的缓存命中率在高于 99% 时保留 1 位小数，非全命中时仍不会四舍五入为 100%。
+- 明细表不再显示分规则小计行，仅保留模型行、`自动审查`与`总消耗`；金额仍按每条记录实际命中的规则计算，设置页预览仍显示各规则金额。
 
 ## [0.2.0] - 2026-12-15
 
