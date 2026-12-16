@@ -1575,7 +1575,11 @@ window.__ModuleLoader__.load({
       map.set(key, current);
     }
 
-    /** One row per provider/model route and pricing band for the given entries. */
+    /**
+     * Per-band rows for the given entries. The settings preview uses these for
+     * per-rule subtotals; the detail table collapses them with
+     * `mergeRowsByRoute`.
+     */
     function rowsFromEntries(projection, entries, pricing, t, catalogValue) {
       const map = new Map();
       for (const entry of entries) {
@@ -1613,9 +1617,7 @@ window.__ModuleLoader__.load({
             )
           : null;
         rows.push({
-          label: agg.bandLabel
-            ? `${modelLabel(route, t, catalogValue)} · ${agg.bandLabel}`
-            : modelLabel(route, t, catalogValue),
+          label: modelLabel(route, t, catalogValue),
           routeId: agg.routeId,
           bandId: agg.bandId,
           bandGroup: agg.bandGroup,
@@ -1630,8 +1632,59 @@ window.__ModuleLoader__.load({
       return rows;
     }
 
-    /** Dialogue rows from the Host projection, one per provider/model route and band. */
-    function rowsFromProjection(projection, scope, pricing, t, catalogValue) {
+    /**
+     * Collapse per-band rows into one row per provider/model route. Each band's
+     * amount is still computed with its own rule price before being summed.
+     */
+    function mergeRowsByRoute(rows) {
+      const grouped = new Map();
+      for (const row of rows) {
+        const key = row.routeId === undefined ? `label:${row.label}` : `route:${row.routeId}`;
+        let acc = grouped.get(key);
+        if (!acc) {
+          acc = {
+            routeId: row.routeId,
+            label: row.label,
+            buckets: { cacheRead: 0, input: 0, output: 0, cacheWrite: 0 },
+            total: 0,
+            cost: 0,
+            pricedCount: 0,
+            unpricedCount: 0,
+          };
+          grouped.set(key, acc);
+        }
+        acc.buckets.cacheRead += row.buckets.cacheRead;
+        acc.buckets.input += row.buckets.input;
+        acc.buckets.output += row.buckets.output;
+        acc.buckets.cacheWrite += row.buckets.cacheWrite || 0;
+        acc.total += row.total;
+        if (row.cost === null) acc.unpricedCount += 1;
+        else {
+          acc.cost += row.cost;
+          acc.pricedCount += 1;
+        }
+      }
+      return [...grouped.values()].map((acc) => {
+        const anyPriced = acc.pricedCount > 0;
+        const anyUnpriced = acc.unpricedCount > 0;
+        const cost = anyPriced ? acc.cost : null;
+        return {
+          routeId: acc.routeId,
+          label: acc.label,
+          buckets: acc.buckets,
+          total: acc.total,
+          cost,
+          unit: cost === null ? null : effectiveUnitPrice(acc.total, cost),
+          priced: anyPriced && !anyUnpriced,
+          partial: anyPriced && anyUnpriced,
+          anyPriced,
+          anyUnpriced,
+        };
+      });
+    }
+
+    /** Per-band projection rows for the given scope. */
+    function bandRowsFromProjection(projection, scope, pricing, t, catalogValue) {
       const entries = scope.kind === 'session'
         ? totalEntries(projection)
         : turnEntries(projection, scope.turn);
@@ -1750,7 +1803,7 @@ window.__ModuleLoader__.load({
       return { summary, children, anyPriced: summary.anyPriced, anyUnpriced: summary.anyUnpriced };
     }
 
-    function summarizeRows(rows, t, currency, pricing, extraRows, review) {
+    function summarizeRows(rows, t, currency, pricing, extraRows, review, bandRows) {
       const sorted = [...rows].sort(compareRows);
       const extra = Array.isArray(extraRows) ? extraRows : [];
       const buckets = { cacheRead: 0, input: 0, output: 0, cacheWrite: 0 };
@@ -1768,6 +1821,7 @@ window.__ModuleLoader__.load({
         else {
           amount += row.cost;
           pricedCount += 1;
+          if (row.partial) unpriced.push(row.label);
         }
       }
       const totalRow = {
@@ -1779,7 +1833,7 @@ window.__ModuleLoader__.load({
         isTotal: true,
       };
       const bandMap = new Map();
-      for (const row of [...rows, ...extra]) {
+      for (const row of [...(Array.isArray(bandRows) ? bandRows : rows), ...extra]) {
         const group = row.bandGroup || 'default';
         const sub = bandMap.get(group) || {
           bandId: group, bandLabel: row.bandLabel || null, tokens: 0, amount: 0, pricedCount: 0,
@@ -1829,24 +1883,26 @@ window.__ModuleLoader__.load({
       const hasProjectionRows =
         projection !== undefined &&
         (scope.kind === 'session' || turnEntries(projection, scope.turn).length > 0);
-      const rows = hasProjectionRows
-        ? rowsFromProjection(projection, scope, pricing, t, catalogValue)
+      const bandRows = hasProjectionRows
+        ? bandRowsFromProjection(projection, scope, pricing, t, catalogValue)
         : rowsFromFallback(usage, route, pricing, t, catalogValue);
+      const rows = hasProjectionRows ? mergeRowsByRoute(bandRows) : bandRows;
       const reviewBandRows = projection
         ? rowsFromEntries(projection, reviewEntriesInScope(projection, scope), pricing, t, catalogValue)
         : [];
       const review = projection ? reviewDataOf(projection, reviewBandRows, t, catalogValue) : null;
       if (rows.length === 0 && !review) return null;
-      return summarizeRows(rows, t, pricing.currency, pricing, reviewBandRows, review);
+      return summarizeRows(rows, t, pricing.currency, pricing, reviewBandRows, review, bandRows);
     }
 
     function sessionData(projection, pricing, t, catalogValue) {
       if (!projection) return null;
-      const rows = rowsFromProjection(projection, { kind: 'session' }, pricing, t, catalogValue);
+      const bandRows = bandRowsFromProjection(projection, { kind: 'session' }, pricing, t, catalogValue);
+      const rows = mergeRowsByRoute(bandRows);
       const reviewBandRows = rowsFromEntries(projection, reviewEntries(projection), pricing, t, catalogValue);
       const review = reviewDataOf(projection, reviewBandRows, t, catalogValue);
       if (rows.length === 0 && !review) return null;
-      return summarizeRows(rows, t, pricing.currency, pricing, reviewBandRows, review);
+      return summarizeRows(rows, t, pricing.currency, pricing, reviewBandRows, review, bandRows);
     }
 
     // ---------- subagent rollup ----------
