@@ -308,7 +308,8 @@ window.__ModuleLoader__.load({
   font-size: 13px;
   font-weight: 600;
 }
-.dsh-token-cost-card-head svg { width: 15px; height: 15px; }
+.dsh-token-cost-card-head svg { flex: none; width: 15px; height: 15px; }
+.dsh-token-cost-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-token-cost-card-scroll { overflow: auto; max-height: 320px; }
 .dsh-token-cost-card-table { min-width: 740px; }
 .dsh-token-cost-card-row {
@@ -366,15 +367,14 @@ window.__ModuleLoader__.load({
 .dsh-token-cost-card-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   margin-top: 8px;
   padding-top: 8px;
   border-top: .5px solid var(--dsw-alias-border-l1);
 }
-.dsh-token-cost-card-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+.dsh-token-cost-card-note { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
 .dsh-token-cost-card-settings {
   flex: none;
+  margin-left: auto;
   height: 26px;
   padding: 0 10px;
   border: 0;
@@ -2218,6 +2218,12 @@ window.__ModuleLoader__.load({
     }
 
     function DetailCard({ title, data, subagent, t, onSettings, style, cardRef }) {
+      const note =
+        data.unpriced.length > 0
+          ? t('table.unpriced', { models: data.unpriced.join(', ') })
+          : data.totalRow.buckets.cacheWrite > 0
+            ? t('popover.hint')
+            : null;
       return h(
         'div',
         {
@@ -2227,7 +2233,17 @@ window.__ModuleLoader__.load({
           'aria-label': title,
           style,
         },
-        h('div', { className: 'dsh-token-cost-card-head' }, h(DiskIcon, { size: 15 }), title),
+        h(
+          'div',
+          { className: 'dsh-token-cost-card-head' },
+          h(DiskIcon, { size: 15 }),
+          h('span', { className: 'dsh-token-cost-card-title' }, title),
+          h(
+            'button',
+            { type: 'button', className: 'dsh-token-cost-card-settings', onClick: onSettings },
+            t('popover.settings'),
+          ),
+        ),
         h(
           'div',
           { className: 'dsh-token-cost-card-scroll' },
@@ -2272,24 +2288,13 @@ window.__ModuleLoader__.load({
             ? h(SubagentSection, { subagent, session: data, t })
             : null,
         ),
-        h(
-          'div',
-          { className: 'dsh-token-cost-card-foot' },
-          h(
-            'span',
-            { className: 'dsh-token-cost-card-note' },
-            data.unpriced.length > 0
-              ? t('table.unpriced', { models: data.unpriced.join(', ') })
-              : data.totalRow.buckets.cacheWrite > 0
-                ? t('popover.hint')
-                : null,
-          ),
-          h(
-            'button',
-            { type: 'button', className: 'dsh-token-cost-card-settings', onClick: onSettings },
-            t('popover.settings'),
-          ),
-        ),
+        note
+          ? h(
+              'div',
+              { className: 'dsh-token-cost-card-foot' },
+              h('span', { className: 'dsh-token-cost-card-note' }, note),
+            )
+          : null,
       );
     }
 
