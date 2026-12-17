@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 ## [未发布]
 
+## [0.2.1] - 2026-12-17
+
 ### Added
 
 - 明细表在「输出」与「金额」之间增加「总 token」列，显示该行缓存输入、输入、输出三列之和；弹窗宽度上限相应提高到 770px，避免新增列触发横向滚动条。
@@ -54,5 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/
 
 - 子代理金额在只停留在父页面时显示「未定价」：父页面强制读取子会话费用投影，绕开 DSH 的 `ready` 短路。
 
-[未发布]: <https://github.com/llql1211/DSH-Cost/compare/v0.2.0...HEAD>
+[未发布]: <https://github.com/llql1211/DSH-Cost/compare/v0.2.1...HEAD>
+[0.2.1]: <https://github.com/llql1211/DSH-Cost/compare/v0.2.0...v0.2.1>
 [0.2.0]: <https://github.com/llql1211/DSH-Cost/compare/v0.1.0...v0.2.0>
